@@ -2141,30 +2141,53 @@ def list_images() -> list:
     return images
 
 
-def store_image(filename: str, content: bytes) -> str:
-    """Check the content (not the extension) and store it under a safe name."""
+def store_image(filename: str, content: bytes) -> dict:
+    """Check the content (not the extension) and store it under a safe name.
+
+    Returns the result for the web panel, with fixed error texts only.
+    """
     import io
+
+    def refused(error: str) -> dict:
+        return {'filename': filename, 'success': False, 'error': error}
+
+    if len(content) > MAX_UPLOAD_BYTES:
+        return refused('File is too large (max. 20 MB)')
     try:
         with Image.open(io.BytesIO(content), formats=list(IMAGE_FORMATS)) as image:
             extension = IMAGE_FORMATS[image.format]
             if max(image.size) > 8192:
-                raise UserError('Image is too large (max. 8192 pixels)')
+                return refused('Image is too large (max. 8192 pixels)')
             image.verify()
-    except UserError:
-        raise
     except Exception:
-        raise UserError('Not a valid PNG, JPG, GIF or WEBP') from None
+        return refused('Not a valid PNG, JPG, GIF or WEBP')
     stem = re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.splitext(os.path.basename(filename))[0]).strip('_')[:80] or 'image'
-    os.makedirs(ASSETS_DIR, exist_ok=True)
-    counter = 0
-    while True:
-        name = f'{stem}_{counter}{extension}' if counter else f'{stem}{extension}'
-        try:
-            with open(os.path.join(ASSETS_DIR, name), 'xb') as f:
-                f.write(content)
-            return name
-        except FileExistsError:
-            counter += 1
+    try:
+        os.makedirs(ASSETS_DIR, exist_ok=True)
+        counter = 0
+        while True:
+            name = f'{stem}_{counter}{extension}' if counter else f'{stem}{extension}'
+            try:
+                with open(os.path.join(ASSETS_DIR, name), 'xb') as f:
+                    f.write(content)
+                return {'filename': name, 'success': True}
+            except FileExistsError:
+                counter += 1
+    except OSError as e:
+        log.error('Saving the image failed: %s', e)
+        return refused('Saving failed')
+
+
+def remove_image(filename: str) -> bool:
+    """Delete an image. The path comes from the folder listing, never from the request."""
+    if not filename.lower().endswith(IMAGE_EXTENSIONS) or not os.path.isdir(ASSETS_DIR):
+        return False
+    with os.scandir(ASSETS_DIR) as entries:
+        path = next((entry.path for entry in entries if entry.name == filename and entry.is_file()), None)
+    if path is None:
+        return False
+    os.remove(path)
+    return True
 
 
 def create_webapp(config: ConfigManager, bot: Optional[VulcanoBot], auth: PanelAuth):
@@ -2274,12 +2297,13 @@ def create_webapp(config: ConfigManager, bot: Optional[VulcanoBot], auth: PanelA
         verify(request)
         try:
             parsed = yaml.safe_load(str((await read_json(request)).get('yaml', '')))
-            if not isinstance(parsed, dict):
-                raise ValueError('the text contains no settings')
             json.dumps(parsed)
-            return parsed
         except (yaml.YAMLError, ValueError, TypeError, RecursionError) as e:
-            raise HTTPException(400, f'Invalid YAML: {e}') from None
+            mark = getattr(e, 'problem_mark', None)
+            raise HTTPException(400, f'Invalid YAML on line {mark.line + 1}' if mark else 'Invalid YAML') from None
+        if not isinstance(parsed, dict):
+            raise HTTPException(400, 'The text contains no settings')
+        return parsed
 
     @app.put('/api/radio-stations')
     async def put_stations(request: Request):
@@ -2370,27 +2394,16 @@ def create_webapp(config: ConfigManager, bot: Optional[VulcanoBot], auth: PanelA
             for upload in form.getlist('files'):
                 if not getattr(upload, 'filename', None):
                     continue
-                try:
-                    content = await upload.read(MAX_UPLOAD_BYTES + 1)
-                    if len(content) > MAX_UPLOAD_BYTES:
-                        raise UserError('File is too large (max. 20 MB)')
-                    name = await asyncio.to_thread(store_image, upload.filename, content)
-                    results.append({'filename': name, 'success': True})
-                except UserError as e:
-                    results.append({'filename': upload.filename, 'success': False, 'error': str(e)})
-                except OSError as e:
-                    log.error('Saving the image failed: %s', e)
-                    results.append({'filename': upload.filename, 'success': False, 'error': 'Saving failed'})
+                content = await upload.read(MAX_UPLOAD_BYTES + 1)
+                results.append(await asyncio.to_thread(store_image, upload.filename, content))
         return {'files': results}
 
     @app.delete('/api/images/{filename}')
     async def delete_image(filename: str, request: Request):
         verify(request)
-        path = os.path.join(ASSETS_DIR, filename)
-        if filename != os.path.basename(filename) or not filename.lower().endswith(IMAGE_EXTENSIONS) or not os.path.isfile(path):
-            raise HTTPException(404, 'Image not found')
         try:
-            os.remove(path)
+            if not await asyncio.to_thread(remove_image, filename):
+                raise HTTPException(404, 'Image not found')
         except OSError as e:
             log.error('Deleting the image failed: %s', e)
             raise HTTPException(500, 'Deleting failed') from None
