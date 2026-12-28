@@ -708,7 +708,22 @@ def test_images(panel):
     assert len(panel.get('/api/images', headers=panel.auth_headers).json()['images']) == 2
     assert panel.get('/assets/c.png').status_code == 200
     assert panel.delete('/api/images/..%2Fconfig.yml', headers=panel.auth_headers).status_code == 404
+    outside = os.path.join(os.path.dirname(vm.ASSETS_DIR), 'outside.png')
+    open(outside, 'w').close()
+    for name in ('..%2Foutside.png', '..%5Coutside.png', '%2Fetc%2Fx.png', 'missing.png', 'c.png%00'):
+        assert panel.delete(f'/api/images/{name}', headers=panel.auth_headers).status_code == 404
+    assert not vm.remove_image('../outside.png') and not vm.remove_image(outside) and os.path.exists(outside)
     assert panel.delete('/api/images/c.png', headers=panel.auth_headers).status_code == 200
+    assert os.listdir(vm.ASSETS_DIR) == ['a_b.png']
+
+
+def test_yaml_errors_name_the_line(panel):
+    def parse(text):
+        response = panel.post('/api/parse-yaml', json={'yaml': text}, headers=panel.auth_headers)
+        return response.status_code, response.json()
+    assert parse('a: 1') == (200, {'a': 1})
+    assert parse('a: 1\nb: [') == (400, {'detail': 'Invalid YAML on line 2'})
+    assert parse('just text') == (400, {'detail': 'The text contains no settings'})
 
 
 def test_queue_endpoints(config, bot, tmp_path):
