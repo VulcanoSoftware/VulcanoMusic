@@ -233,8 +233,8 @@ python -m pytest
 
 Pull requests from forks and from Dependabot are tested, but get no previews: GitHub does not let them publish.
 
-The setup page is published from the `gh-pages` branch: **Settings > Pages > Deploy from a branch**, branch
-`gh-pages`, folder `/ (root)`. Previews are in its `preview/` folder. Never edit that branch by hand.
+GitHub Actions publishes the setup page together with the previews of all open pull requests. This needs one
+setting: **Settings > Pages > Source > GitHub Actions**.
 
 ## License
 

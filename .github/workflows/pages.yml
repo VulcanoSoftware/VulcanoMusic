@@ -1,0 +1,47 @@
+# Publishes the setup page and the previews of all open pull requests to GitHub Pages.
+# GitHub Pages replaces the whole site at once, so every run puts the complete site together.
+# It always runs on main: the Release and Preview workflows start it.
+name: Pages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time. A run that waits may be skipped for a newer one, because that contains everything too.
+concurrency:
+  group: pages
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/build-site.sh _site
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy site
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

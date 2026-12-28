@@ -88,10 +88,9 @@ jobs:
     needs: [image, release]
     # Also when there is no new release, but never when something failed.
     if: ${{ !cancelled() && !failure() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - run: bash .github/scripts/publish-site.sh main
+      contents: read
+      pull-requests: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

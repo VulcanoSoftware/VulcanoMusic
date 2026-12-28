@@ -47,12 +47,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      actions: write
+      contents: read
+    outputs:
+      started: ${{ steps.start.outputs.started }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ env.COMMIT }}
-      - run: bash .github/scripts/publish-site.sh preview "$NUMBER"
+      # GitHub only lets main publish the site, so start the Pages workflow there.
+      - id: start
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/pages.yml?ref=$MAIN" --silent 2>/dev/null; then
+            echo "The Pages workflow is not on $MAIN yet."
+            echo "started=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" -f ref="$MAIN"
+          echo "started=true" >> "$GITHUB_OUTPUT"
 
   comment:
     name: Comment for testers
@@ -67,6 +78,7 @@ jobs:
     env:
       IMAGE_RESULT: ${{ needs.image.result }}
       SITE_RESULT: ${{ needs.site.result }}
+      SITE_STARTED: ${{ needs.site.outputs.started }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -80,12 +92,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      actions: write
+      contents: read
       packages: write
       pull-requests: write
     steps:
       - uses: actions/checkout@v5
-      - run: bash .github/scripts/publish-site.sh remove "$NUMBER"
+      - name: Publish the site without this preview
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" -f ref="$MAIN" || echo "::warning::Could not start the Pages workflow."
       - name: Remove the preview images
         run: |
           owner=${GITHUB_REPOSITORY_OWNER} name=${GITHUB_REPOSITORY#*/}

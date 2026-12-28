@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes the comment for testers on a pull request. There is one comment, which every commit updates.
 #   preview-comment.sh ready | removed
-# Needs GH_TOKEN, GITHUB_REPOSITORY, NUMBER, COMMIT; and for "ready" IMAGE_RESULT and SITE_RESULT.
+# Needs GH_TOKEN, GITHUB_REPOSITORY, NUMBER, COMMIT; and for "ready" IMAGE_RESULT, SITE_RESULT and SITE_STARTED.
 set -euo pipefail
 marker='<!-- vulcanomusic-preview -->'
 repo=$GITHUB_REPOSITORY owner=${GITHUB_REPOSITORY%/*} name=${GITHUB_REPOSITORY#*/}
@@ -19,7 +19,7 @@ image_is_public() {
 }
 
 page_is_live() {
-  for _ in $(seq "${PAGE_TRIES:-20}"); do
+  for _ in $(seq "${PAGE_TRIES:-40}"); do
     [ "$(curl -fsS "${page}commit.txt?$RANDOM" 2>/dev/null)" = "$COMMIT" ] && return 0
     sleep 6
   done
@@ -44,14 +44,20 @@ else
 > **For the owner:** testers cannot download the image until it is public. Open the [package](https://github.com/$repo/pkgs/container/${name,,}), then **Package settings > Change visibility > Public**. You do this once.
 "
   fi
-  source=$(gh api "repos/$repo/pages" --jq '.source.branch + .source.path' 2>/dev/null || true)
+  build=$(gh api "repos/$repo/pages" --jq .build_type 2>/dev/null || true)
   if [ "$SITE_RESULT" != success ]; then
     page_status="❌ [Publishing failed]($run)"
-  elif [ "$source" != gh-pages/ ]; then
+  elif [ "$SITE_STARTED" != true ]; then
+    page_status='⚙️ Not available yet'
+    notes+="
+> [!NOTE]
+> There is no preview page yet, because the workflow that publishes it is not on the main branch. The Docker image can be tested.
+"
+  elif [ "$build" != workflow ]; then
     page_status='⚙️ Not online yet'
     notes+="
 > [!IMPORTANT]
-> **For the owner:** the preview page is built, but GitHub Pages does not show it yet. Open [Settings > Pages](https://github.com/$repo/settings/pages) and choose branch \`gh-pages\` with folder \`/ (root)\`. You do this once. The normal setup page keeps working.
+> **For the owner:** open [Settings > Pages](https://github.com/$repo/settings/pages) and set **Source** to **GitHub Actions**. Then run the checks of this pull request again. You do this once.
 "
   elif page_is_live; then
     page_status='✅ Ready'
