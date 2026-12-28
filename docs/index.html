@@ -7,26 +7,31 @@
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Set up your own VulcanoMusic Discord music bot in a few minutes. No technical knowledge needed.">
 <title>VulcanoMusic setup</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2358a6ff' stroke-width='2'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff7a45' stroke-width='2'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="wrap bar">
-    <strong class="logo">VulcanoMusic</strong>
+    <strong class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>VulcanoMusic</strong>
     <a class="repo-link" href="https://github.com/VulcanoSoftware/VulcanoMusic">GitHub</a>
   </div>
 </header>
 
+<p id="preview-banner" hidden></p>
+
 <main class="wrap">
-  <h1>Set up your music bot</h1>
+  <div class="hero">
+    <h1>Your own music bot for Discord</h1>
+    <p>Four short steps. It is free, and you need no technical knowledge.</p>
+  </div>
   <noscript><p class="error">This page needs JavaScript. You can also follow the README on GitHub.</p></noscript>
   <nav aria-label="Steps">
     <ol id="progress">
-      <li><button type="button">Create</button></li>
-      <li><button type="button">Invite</button></li>
-      <li><button type="button">Settings</button></li>
-      <li><button type="button">Start</button></li>
+      <li><button type="button"><i aria-hidden="true"></i><span>Create</span></button></li>
+      <li><button type="button"><i aria-hidden="true"></i><span>Invite</span></button></li>
+      <li><button type="button"><i aria-hidden="true"></i><span>Settings</span></button></li>
+      <li><button type="button"><i aria-hidden="true"></i><span>Start</span></button></li>
     </ol>
   </nav>
 
@@ -34,10 +39,11 @@
     <h2 tabindex="-1">Create your bot in Discord</h2>
     <p>Every music bot needs its own Discord account. You make one for free, on Discord's own website.</p>
     <ol class="steps">
-      <li><a href="https://discord.com/developers/applications?new_application=true" target="_blank" rel="noopener">Open the Discord website for bots</a> and log in. Choose <b>New Application</b> if no window opens, type a name for your bot and choose <b>Create</b>.</li>
-      <li>In the menu on that page, choose <b>Bot</b>.</li>
-      <li>Choose <b>Reset Token</b>, confirm, and then choose <b>Copy</b>.</li>
-      <li>Come back here and paste what you copied:</li>
+      <li>Open Discord's website for bots and log in.<br><a class="button" href="https://discord.com/developers/applications?new_application=true" target="_blank" rel="noopener">Open Discord</a></li>
+      <li>Type a name for your bot and choose <b>Create</b>. No window to type in? Choose <b>New Application</b> first.</li>
+      <li>In the menu on the left, choose <b>Bot</b>.</li>
+      <li>Choose <b>Reset Token</b>, confirm, and choose <b>Copy</b>.</li>
+      <li>Come back here and paste it below.</li>
     </ol>
     <label class="field" for="token">Bot token</label>
     <div class="row">
@@ -45,7 +51,14 @@
       <button type="button" class="ghost" data-show="token">Show</button>
     </div>
     <p class="msg" id="token-msg" role="status"></p>
-    <p class="note">The token is your bot's password, so never share it. It stays on your computer: this page sends nothing and saves nothing.</p>
+    <p class="note lock">The token is your bot's password, so never share it. It stays on your computer: this page sends nothing and saves nothing.</p>
+    <aside class="visual" aria-hidden="true">
+      <p class="caption">Roughly what you see on Discord's website</p>
+      <div class="mock portal">
+        <div class="side"><span>General</span><span>Installation</span><span>OAuth2</span><span class="hit">Bot<i>3</i></span></div>
+        <div class="page"><b>Token</b><div class="line"></div><div class="line short"></div><span class="fake">Reset Token<i>4</i></span></div>
+      </div>
+    </aside>
   </section>
 
   <section class="step">
@@ -54,6 +67,16 @@
     <p><a id="invite-link" class="button" target="_blank" rel="noopener">Invite my bot</a></p>
     <p class="msg">The bot appears as offline in your server. That is normal: you start it in the last step.</p>
     <p class="msg">Is your server not in the list? Then you need the <b>Manage Server</b> permission there. Ask the owner.</p>
+    <aside class="visual" aria-hidden="true">
+      <p class="caption">Roughly what you see in Discord</p>
+      <div class="mock dialog">
+        <div class="avatar"></div>
+        <b>Your bot</b><small>wants to access your account</small>
+        <small class="up">Add to server</small>
+        <div class="select">Your server<span>▾</span></div>
+        <span class="fake wide">Authorize</span>
+      </div>
+    </aside>
   </section>
 
   <section class="step">
@@ -122,17 +145,33 @@
         </details>
       </div>
     </details>
+    <aside class="visual" aria-hidden="true">
+      <p class="caption">Live example of your bot</p>
+      <div class="mock discord">
+        <small class="up">Online</small>
+        <div class="member"><div class="avatar online"></div><div><b>Your bot <em>APP</em></b><small id="demo-status"></small></div></div>
+        <small class="up">Music channel</small>
+        <div class="message">
+          <b>🎶 Now playing</b>
+          <span>Your favourite song</span>
+          <div class="bar-line"><i></i></div>
+          <div class="controls"><span>⏸️</span><span>⏭️</span><span>🔁</span><span>⏹️</span></div>
+          <small id="demo-volume"></small>
+        </div>
+        <small id="demo-control"></small>
+      </div>
+    </aside>
   </section>
 
-  <section class="step">
+  <section class="step wide">
     <h2 tabindex="-1">Start your bot</h2>
     <p>The bot runs on your own computer and plays music as long as that computer is on.</p>
     <fieldset>
       <legend>Which computer do you use?</legend>
       <div class="choices">
-        <label><input type="radio" name="system" value="windows" checked><b>Windows</b></label>
-        <label><input type="radio" name="system" value="mac"><b>Mac</b></label>
-        <label><input type="radio" name="system" value="linux"><b>Linux</b></label>
+        <label><input type="radio" name="system" value="windows" checked><b>Windows</b><span>10 or 11</span></label>
+        <label><input type="radio" name="system" value="mac"><b>Mac</b><span>MacBook, iMac, Mac mini</span></label>
+        <label><input type="radio" name="system" value="linux"><b>Linux</b><span>Also Raspberry Pi 4 and 5</span></label>
       </div>
     </fieldset>
     <ol class="steps big" id="guide"></ol>
@@ -152,7 +191,7 @@
           <dt>The commands do not show up in Discord</dt>
           <dd>Restart Discord. Still nothing? Invite the bot again in step 2.</dd>
           <dt>Discord refused the token</dt>
-          <dd>Choose Reset Token on the Discord website, paste the new token in step 1, delete the old <code>vulcanomusic</code> folder and zip from your Downloads folder, then download and start again.</dd>
+          <dd>Choose Reset Token on the Discord website, paste the new token in step 1, delete the old <code class="folder">vulcanomusic</code> folder and zip from your Downloads folder, then download and start again.</dd>
           <dt>You do not have permission to control this bot</dt>
           <dd>You limited the bot to a role that you do not have. Give yourself that role in Discord.</dd>
           <dt>A YouTube video is refused</dt>
@@ -160,7 +199,7 @@
           <dt>How do I stop the bot?</dt>
           <dd>Close Docker Desktop. On Linux, run <code>docker compose stop</code> in the bot's folder. The bot starts again together with Docker.</dd>
           <dt>How do I update the bot?</dt>
-          <dd>Delete the file <code>main.py</code> in the bot's folder and start the bot again. Your settings are kept.</dd>
+          <dd>Open the start file in the bot's folder again. It gets the newest version and keeps your settings.</dd>
         </dl>
       </div>
     </details>

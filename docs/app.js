@@ -25,13 +25,22 @@ const ONLY_IF = {
   cache_max_storage_gb: () => config.cache_enabled,
   webpanel_port: () => config.webpanel_enabled,
 };
-const config = Object.fromEntries(Object.entries(SCHEMA).map(([key, info]) => [key, info.default]));
-const errors = {};
 
 // Works for forks and renamed repositories too.
 const pages = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
 const repoName = (location.pathname.split('/')[1] || '').match(/^[\w.-]+$/)?.[0];
 const REPO = pages && repoName && !repoName.endsWith('.html') ? `${pages[1]}/${repoName}` : 'VulcanoSoftware/VulcanoMusic';
+
+// A preview of a pull request lives at /preview/pr-<number>/ and installs the bot from that same pull request.
+const PREVIEW = location.pathname.match(/\/preview\/pr-(\d+)\//)?.[1];
+// Its own folder and port, so testing never touches a bot you already run.
+const FOLDER = PREVIEW ? `vulcanomusic-pr-${PREVIEW}` : 'vulcanomusic';
+if (PREVIEW) SCHEMA.webpanel_port.default = 8081;
+const IMAGE = `ghcr.io/${REPO.toLowerCase()}:${PREVIEW ? `preview-pr-${PREVIEW}` : 'latest'}`;
+const DEFAULT_IMAGE = 'ghcr.io/vulcanosoftware/vulcanomusic:latest'; // the same as in docker-compose.yml
+
+const config = Object.fromEntries(Object.entries(SCHEMA).map(([key, info]) => [key, info.default]));
+const errors = {};
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -212,6 +221,7 @@ function buildEnv() {
   if ($('password').value) lines.push(`WEBPANEL_PASSWORD=${$('password').value}`);
   lines.push(`${docker ? 'WEBPANEL_BIND' : 'WEBPANEL_HOST'}=${$('access').value}`);
   if (docker && config.webpanel_port !== 8080) lines.push(`WEBPANEL_PORT=${config.webpanel_port}`);
+  if (docker && IMAGE !== DEFAULT_IMAGE) lines.push(`VULCANOMUSIC_IMAGE=${IMAGE}`);
   for (const [name, id] of [['YOUTUBE_API_KEY', 'youtube'], ['SPOTIFY_CLIENT_ID', 'spotify-id'], ['SPOTIFY_CLIENT_SECRET', 'spotify-secret']]) {
     if ($(id).value.trim()) lines.push(`${name}=${$(id).value.trim()}`);
   }
@@ -234,8 +244,8 @@ function buildConfig() {
 }
 
 // The latest tested release. The code on the main branch is only used by copies of this project without releases.
-const RELEASE = `https://github.com/${REPO}/releases/latest/download/vulcanomusic.tar.gz`;
-const ARCHIVE = `https://github.com/${REPO}/archive/HEAD.tar.gz`;
+const ARCHIVE = `https://github.com/${REPO}/archive/${PREVIEW ? `refs/pull/${PREVIEW}/head` : 'HEAD'}.tar.gz`;
+const RELEASE = PREVIEW ? ARCHIVE : `https://github.com/${REPO}/releases/latest/download/vulcanomusic.tar.gz`;
 
 // The start file checks Docker, downloads the bot, starts it and says in plain words how it went.
 function startWindows() {
@@ -267,8 +277,10 @@ if errorlevel 1 goto nodownload
 del bot.tar.gz
 
 :start
+rem Gets the newest version. Without internet, the version you already have is started.
 echo Starting the bot. The first time takes a few minutes...
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 if errorlevel 1 goto failed
 set tries=0
 
@@ -356,8 +368,10 @@ if [ "$(uname)" = Linux ] && [ "$(id -u)" != 1000 ]; then
   chown -R 1000 config.yml assets 2>/dev/null || echo "To save settings in the control panel, run: sudo chown -R 1000 config.yml assets"
 fi
 
+# Gets the newest version. Without internet, the version you already have is started.
 echo "Starting the bot. The first time takes a few minutes..."
-docker compose up -d --build || exit 1
+docker compose pull
+docker compose up -d || exit 1
 for _ in $(seq 45); do
   logs=$(docker compose logs 2>&1)
   case $logs in
@@ -388,7 +402,7 @@ function buildFiles() {
   const used = [config.radio_image, ...Object.values(readStations()).map(station => station.image)];
   for (const name of Object.keys(uploads)) if (used.includes(name)) files[`assets/${name}`] = uploads[name];
   // One folder, so nothing ends up loose between other downloads.
-  return Object.fromEntries(Object.entries(files).map(([name, text]) => [`vulcanomusic/${name}`, text]));
+  return Object.fromEntries(Object.entries(files).map(([name, text]) => [`${FOLDER}/${name}`, text]));
 }
 
 // Minimal ZIP writer without compression. A ZIP keeps the name ".env" intact, which browsers often change.
@@ -441,9 +455,9 @@ function renderGuide() {
   const os = system();
   const play = ['Join a voice channel in Discord and type ', code('/play'), ' followed by a song. Enjoy!'];
   const extract = os === 'windows'
-    ? ['Open your ', code('Downloads'), ' folder, right-click ', code('vulcanomusic.zip'), ' and choose ', el('b', { textContent: 'Extract All' }), '.']
+    ? ['Open your ', code('Downloads'), ' folder, right-click ', code(`${FOLDER}.zip`), ' and choose ', el('b', { textContent: 'Extract All' }), '.']
     : null;
-  const unpack = os === 'mac' ? 'cd ~/Downloads\n[ -d vulcanomusic ] || unzip vulcanomusic.zip\ncd vulcanomusic' : 'cd ~/Downloads\nunzip -o vulcanomusic.zip\ncd vulcanomusic';
+  const unpack = os === 'mac' ? `cd ~/Downloads\n[ -d ${FOLDER} ] || unzip ${FOLDER}.zip\ncd ${FOLDER}` : `cd ~/Downloads\nunzip -o ${FOLDER}.zip\ncd ${FOLDER}`;
   const dockerPage = os === 'linux' ? 'https://docs.docker.com/engine/install/' : 'https://www.docker.com/products/docker-desktop/';
   const install = os === 'linux'
     ? ['Install ', link(dockerPage, 'Docker'), '. This free program runs the bot for you.']
@@ -454,7 +468,7 @@ function renderGuide() {
       install,
       ['Download your bot: ', downloadButton],
       extract,
-      ['In the new folder, open ', code('vulcanomusic'), ' and double-click ', code('start.bat'), '. If Windows shows a blue warning, choose ', el('b', { textContent: 'More info' }), ' and then ', el('b', { textContent: 'Run anyway' }), '. The first start takes a few minutes.'],
+      ['In the new folder, open ', code(FOLDER), ' and double-click ', code('start.bat'), '. If Windows shows a blue warning, choose ', el('b', { textContent: 'More info' }), ' and then ', el('b', { textContent: 'Run anyway' }), '. The first start takes a few minutes.'],
     ] : [
       install,
       ['Download your bot: ', downloadButton],
@@ -475,7 +489,7 @@ function renderGuide() {
       ['Download your settings: ', downloadButton],
       ...(extract ? [extract] : []),
       os === 'windows'
-        ? ['Open the ', code('vulcanomusic'), ' folder that contains ', code('config.yml'), ', right-click an empty spot and choose ', el('b', { textContent: 'Open in Terminal' }), '. Download the bot:', command(fetchBot)]
+        ? ['Open the ', code(FOLDER), ' folder that contains ', code('config.yml'), ', right-click an empty spot and choose ', el('b', { textContent: 'Open in Terminal' }), '. Download the bot:', command(fetchBot)]
         : ['In a terminal, download the bot:', command(`${unpack}\n${fetchBot}`)],
       ['Install the Python packages:', command(os === 'windows' ? 'py -3.12 -m venv .venv\n.venv\\Scripts\\pip install -r requirements.txt' : `${os === 'mac' ? 'python3.12' : 'python3'} -m venv .venv\n.venv/bin/pip install -r requirements.txt`)],
       ['Start the bot. You should see "Logged in as":', command(os === 'windows' ? '.venv\\Scripts\\python main.py' : '.venv/bin/python main.py')],
@@ -495,6 +509,15 @@ async function copy(text, button) {
   try { await navigator.clipboard.writeText(text); } catch { done = 'Copy failed'; }
   button.textContent = done;
   setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+}
+
+// === Live example of the bot in Discord ===
+function renderExample() {
+  const verb = { playing: 'Playing', listening: 'Listening to', watching: 'Watching', streaming: 'Streaming', competing: 'Competing in' }[config.presence_type];
+  $('demo-status').textContent = config.presence_name ? `${verb} ${config.presence_name}` : '';
+  $('demo-volume').textContent = `Volume ${config.default_volume_percent}%`;
+  const limited = document.querySelector('input[name=control]:checked').value === 'role';
+  $('demo-control').textContent = limited ? 'Only people with your chosen role can use the buttons.' : 'Everyone in your server can use the buttons.';
 }
 
 // === Main update ===
@@ -555,6 +578,7 @@ function update() {
   else if (Boolean(spotifyId) !== Boolean(spotifySecret)) errors.keys = 'Spotify needs both the client ID and the client secret.';
   $('keys-msg').textContent = errors.keys || '';
 
+  renderExample();
   $('config-file').textContent = buildConfig();
   $('env-file').textContent = buildEnv();
   renderGuide();
@@ -567,6 +591,7 @@ function update() {
 const activeErrors = () => Object.keys(errors).filter(key => !ONLY_IF[key] || ONLY_IF[key]());
 
 // === Wizard: one question at a time ===
+const NEXT = ['Next: invite your bot', 'Next: settings', 'Next: start your bot'];
 const screens = [...document.querySelectorAll('.step')], tabs = [...document.querySelectorAll('#progress button')];
 let current = 0, furthest = 0, downloaded = false;
 
@@ -579,6 +604,7 @@ function show(index) {
     tab.classList.toggle('done', i < index);
     if (i === index) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
   });
+  $('next').textContent = NEXT[index] || '';
   $('back').hidden = index === 0;
   $('next').hidden = index === screens.length - 1;
 }
@@ -620,6 +646,11 @@ function generatePassword() {
   $('password').value = password;
 }
 
+if (PREVIEW) {
+  $('preview-banner').hidden = false;
+  $('preview-banner').append('Test version of ', link(`https://github.com/${REPO}/pull/${PREVIEW}`, `pull request ${PREVIEW}`), '. It installs the bot from that pull request, next to a bot you already run.');
+}
+document.querySelectorAll('.folder').forEach(node => { node.textContent = FOLDER; });
 document.querySelector('.repo-link').href = `https://github.com/${REPO}`;
 document.querySelector('.readme-link').href = `https://github.com/${REPO}#youtube-cookies`;
 detectSystem();
@@ -638,7 +669,7 @@ document.querySelector('[data-show]').addEventListener('click', e => {
 document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', () => copy($(button.dataset.copy).textContent, button)));
 downloadButton.addEventListener('click', () => {
   const url = URL.createObjectURL(makeZip(buildFiles()));
-  el('a', { href: url, download: 'vulcanomusic.zip' }).click();
+  el('a', { href: url, download: `${FOLDER}.zip` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   downloaded = true;
   downloadButton.textContent = 'Downloaded. Download again';

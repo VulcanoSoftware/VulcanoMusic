@@ -1,4 +1,5 @@
-# Publishes a release when the number in VERSION is new. To release: change VERSION on main.
+# Every commit on main publishes the Docker image and the setup page.
+# With a new number in VERSION it also becomes a release.
 name: Release
 
 on:
@@ -11,28 +12,86 @@ permissions:
 concurrency:
   group: release
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
   tests:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  image:
+    name: Docker image
     needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Is this a new version?
+        id: version
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.2.3"; exit 1; }
+          new=true
+          if gh api "repos/$GH_REPO/releases/tags/v$version" --silent 2>/dev/null; then new=false; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+      - name: Build and push for PC and ARM
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NEW: ${{ steps.version.outputs.new }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          tags=(--tag "$image:main")
+          if [ "$NEW" = true ]; then tags+=(--tag "$image:$VERSION" --tag "$image:latest"); fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker run --rm --privileged tonistiigi/binfmt --install arm64
+          docker buildx create --use
+          labels=(
+            "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+            "org.opencontainers.image.revision=$GITHUB_SHA"
+            "org.opencontainers.image.version=$VERSION"
+            "org.opencontainers.image.licenses=MIT"
+            "org.opencontainers.image.description=Discord music bot with a web panel"
+          )
+          for label in "${labels[@]}"; do tags+=(--label "$label" --annotation "index:$label"); done
+          docker buildx build --push --platform linux/amd64,linux/arm64 "${tags[@]}" .
+
+  release:
+    name: Release
+    needs: image
+    if: needs.image.outputs.new == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.image.outputs.version }}
     steps:
       - uses: actions/checkout@v5
-      - name: Publish if this version is new
-        run: |
-          version=$(tr -d '[:space:]' < VERSION)
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.2.3"; exit 1; }
-          if gh api "repos/$GH_REPO/releases/tags/v$version" --silent 2>/dev/null; then
-            echo "v$version is already released."
-            exit 0
-          fi
+        with:
+          persist-credentials: false
+      - run: |
           git archive --format=tar.gz --prefix=vulcanomusic/ -o vulcanomusic.tar.gz HEAD
-          gh release create "v$version" vulcanomusic.tar.gz --target "$GITHUB_SHA" --title "VulcanoMusic $version" --generate-notes
+          gh release create "v$VERSION" vulcanomusic.tar.gz --target "$GITHUB_SHA" --title "VulcanoMusic $VERSION" --generate-notes
+
+  site:
+    name: Setup page
+    needs: [image, release]
+    # Also when there is no new release, but never when something failed.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/publish-site.sh main

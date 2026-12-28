@@ -2,9 +2,9 @@
 
 services:
   vulcanomusic:
+    # The ready-made image. Docker builds it from this folder if it cannot be downloaded.
+    image: ${VULCANOMUSIC_IMAGE:-ghcr.io/vulcanosoftware/vulcanomusic:latest}
     build: .
-    image: vulcanomusic:latest
-    container_name: vulcanomusic
     restart: always
     env_file:
       - .env

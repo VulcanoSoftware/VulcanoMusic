@@ -49,8 +49,11 @@ You need [Docker](https://docs.docker.com/get-docker/) and Git.
 5. **Start the bot:**
 
    ```bash
-   docker compose up -d --build
+   docker compose up -d
    ```
+
+   This downloads the ready-made image `ghcr.io/vulcanosoftware/vulcanomusic`, for PCs, Macs and 64-bit ARM
+   such as a Raspberry Pi 4 or 5. To build it from the code instead, add `--build`.
 
 Join a voice channel and type `/play` with the name of a song.
 
@@ -126,6 +129,7 @@ These go in the `.env` file. Only `DISCORD_TOKEN` is required.
 | `WEBPANEL_PORT` | Docker: port of the panel | `8080` |
 | `WEBPANEL_HOST` | Without Docker: address the panel listens on | `127.0.0.1` |
 | `WEBPANEL_ALLOW_NO_PASSWORD` | `1` turns the password off. Only use this behind your own login proxy | Off |
+| `VULCANOMUSIC_IMAGE` | Docker: image to run, for example a fixed version | Newest release |
 | `YOUTUBE_API_KEY` | Search through the official YouTube API | |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Look up tracks through the official Spotify API | |
 | `VULCANOMUSIC_AUTO_UPDATE` | `0` stops the yt-dlp update at startup | On |
@@ -148,13 +152,14 @@ If that happens often, cookies can help:
 
 ## Updating
 
-**Setup page:** delete `main.py` from the bot's folder and open the start file again. Your settings are kept.
+**Setup page:** open the start file in the bot's folder again. Your settings are kept.
 
 **Docker with Git:**
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 If Git says that your changes to `config.yml` would be overwritten, run `git stash`, then `git pull`, then
@@ -196,7 +201,8 @@ python -m pytest
 | `main.py` | The bot and the web panel's server |
 | `config.yml` | Settings |
 | `webpanel/` | Web panel |
-| `docs/` | Setup page, published with GitHub Pages |
+| `docs/` | Setup page |
+| `.github/` | Automatic tests, images, previews and releases |
 | `assets/` | Uploaded images |
 | `cookies/` | Optional `cookies.txt` |
 | `tests/` | Tests |
@@ -209,7 +215,26 @@ python -m pytest
 - **Changed `requirements.in`?** Run `tools/lock.sh`. It needs [uv](https://docs.astral.sh/uv/).
 - **New release?** Change the number in `VERSION`. Once that is on `main`, GitHub runs the tests and publishes it.
 
-Every pull request is tested on Python 3.11, 3.12 and 3.13, and its Docker image is built.
+### Automatic builds
+
+| When | What GitHub does |
+|---|---|
+| Every commit on a pull request | Runs the tests on Python 3.11, 3.12 and 3.13. Publishes a preview image and a preview of the setup page, and puts the links for testers in a comment |
+| A pull request closes | Removes its previews |
+| Every commit on `main` | Runs the tests, then publishes the image and the setup page |
+| A new number in `VERSION` on `main` | Also publishes a release |
+
+| Image tag | Contents |
+|---|---|
+| `latest`, `1.0.0` | Newest release, or a fixed version |
+| `main` | Newest code on `main` |
+| `preview-pr-4` | Newest commit of pull request 4 |
+| `preview-pr-4-1a2b3c4` | One commit of pull request 4 |
+
+Pull requests from forks and from Dependabot are tested, but get no previews: GitHub does not let them publish.
+
+The setup page is published from the `gh-pages` branch: **Settings > Pages > Deploy from a branch**, branch
+`gh-pages`, folder `/ (root)`. Previews are in its `preview/` folder. Never edit that branch by hand.
 
 ## License
 
