@@ -7,7 +7,7 @@ radio, with a **web panel** for settings, radio stations and the queue.
 
 ## Quick start
 
-The easiest way is the **[config generator](https://vulcanosoftware.github.io/VulcanoMusicPublic/)**: it takes
+The easiest way is the **[config generator](https://vulcanosoftware.github.io/VulcanoMusic/)**: it takes
 you through four short steps and gives you a download with everything filled in and a start file.
 
 By hand, with Docker:
@@ -20,8 +20,8 @@ By hand, with Docker:
 3. Download the bot and create your `.env`:
 
    ```bash
-   git clone https://github.com/VulcanoSoftware/VulcanoMusicPublic.git
-   cd VulcanoMusicPublic
+   git clone https://github.com/VulcanoSoftware/VulcanoMusic.git
+   cd VulcanoMusic
    cp .env.example .env
    chmod 600 .env
    ```

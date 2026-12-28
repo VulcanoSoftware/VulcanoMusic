@@ -31,7 +31,7 @@ const errors = {};
 // Works for forks and renamed repositories too.
 const pages = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
 const repoName = (location.pathname.split('/')[1] || '').match(/^[\w.-]+$/)?.[0];
-const REPO = pages && repoName && !repoName.endsWith('.html') ? `${pages[1]}/${repoName}` : 'VulcanoSoftware/VulcanoMusicPublic';
+const REPO = pages && repoName && !repoName.endsWith('.html') ? `${pages[1]}/${repoName}` : 'VulcanoSoftware/VulcanoMusic';
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
