@@ -7,8 +7,8 @@ radio, with a **web panel** for settings, radio stations and the queue.
 
 ## Quick start
 
-The easiest way is the **[config generator](https://vulcanosoftware.github.io/VulcanoMusicPublic/)**: it asks a
-few questions, builds your files in the browser and shows how to start the bot.
+The easiest way is the **[config generator](https://vulcanosoftware.github.io/VulcanoMusicPublic/)**: it takes
+you through four short steps and gives you a download with everything filled in and a start file.
 
 By hand, with Docker:
 
