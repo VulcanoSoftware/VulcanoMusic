@@ -65,6 +65,7 @@ DATA_DIR = os.environ.get('DATA_DIR') or os.path.join(PROJECT_DIR, 'data')
 STATE_FILE = os.environ.get('STATE_FILE') or os.path.join(DATA_DIR, 'state.json')
 CACHE_DIR = os.path.join(DATA_DIR, 'cache')
 ASSETS_DIR = os.path.join(PROJECT_DIR, 'assets')
+WEBPANEL_DIR = os.path.join(PROJECT_DIR, 'webpanel')
 
 log = logging.getLogger('vulcanomusic')
 
@@ -2281,7 +2282,7 @@ def create_webapp(config: ConfigManager, bot: Optional[VulcanoBot], auth: PanelA
     static_files = {'/': ('index.html', 'text/html'), '/style.css': ('style.css', 'text/css'), '/script.js': ('script.js', 'text/javascript')}
     for route, (filename, media_type) in static_files.items():
         def serve(filename=filename, media_type=media_type):
-            return lambda: FileResponse(os.path.join(PROJECT_DIR, filename), media_type=media_type, headers={'Cache-Control': 'no-cache'})
+            return lambda: FileResponse(os.path.join(WEBPANEL_DIR, filename), media_type=media_type, headers={'Cache-Control': 'no-cache'})
         app.get(route)(serve())
     if os.path.isdir(ASSETS_DIR):
         app.mount('/assets', StaticFiles(directory=ASSETS_DIR), name='assets')

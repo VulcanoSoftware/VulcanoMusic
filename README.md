@@ -138,13 +138,18 @@ searches. If that is not enough, cookies are the only fix:
 ## Development
 
 ```
-main.py               Bot + web panel
-index.html, script.js, style.css   Web panel
-docs/                 Config generator (GitHub Pages)
-tools/build_schema.py Updates docs/schema.js after changing a setting
-tools/lock.sh         Updates the exact package versions after changing requirements.in
-VERSION               Version number; a new number on main becomes a release
-tests/                Tests
+main.py             The bot
+config.yml          Settings
+webpanel/           Web panel
+assets/             Your uploaded images
+cookies/            Optional: cookies.txt
+docs/               Config generator (GitHub Pages)
+tests/              Tests
+tools/              build_schema.py: run after changing a setting
+                    lock.sh: run after changing requirements.in
+requirements.in     The packages the bot needs
+requirements.txt    The exact versions that get installed (generated)
+VERSION             Version number; a new number on main becomes a release
 ```
 
 ```bash

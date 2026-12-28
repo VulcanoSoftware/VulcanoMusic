@@ -41,7 +41,7 @@ jobs:
         run: |
           bash tools/lock.sh
           git diff --exit-code || { echo "::error::Run tools/lock.sh and commit the result."; exit 1; }
-      - run: node --check script.js && node --check docs/app.js
+      - run: node --check webpanel/script.js && node --check docs/app.js
 
   docker:
     name: Docker image
@@ -62,4 +62,5 @@ jobs:
           discord.opus.Encoder()
           assert main.FASTAPI_AVAILABLE
           main.ConfigManager()
+          for name in ("index.html", "script.js", "style.css"): open(f"{main.WEBPANEL_DIR}/{name}").close()
           "'
