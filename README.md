@@ -7,8 +7,8 @@ radio, with a **web panel** for settings, radio stations and the queue.
 
 ## Quick start
 
-The easiest way is the **[config generator](https://vulcanosoftware.github.io/VulcanoMusicPublic/)**: it asks a
-few questions, builds your files in the browser and shows how to start the bot.
+The easiest way is the **[config generator](https://vulcanosoftware.github.io/VulcanoMusicPublic/)**: it takes
+you through four short steps and gives you a download with everything filled in and a start file.
 
 By hand, with Docker:
 
@@ -61,7 +61,8 @@ python3 -m venv .venv
 - `@YourBot fix_commands` (admin role only) — register the slash commands again
 
 From Spotify only single tracks work: the bot looks up artist and title and plays the YouTube version.
-If a search fails on YouTube, the bot tries SoundCloud.
+If the best match on YouTube is refused, the bot plays the next result; if YouTube fails altogether, it
+tries SoundCloud.
 
 ## Who can control the bot
 
@@ -121,6 +122,7 @@ searches. If that is not enough, cookies are the only fix:
 
 - The web panel always asks for a password and only listens locally by default. If you open it up, use
   an HTTPS reverse proxy: over plain HTTP your password can be intercepted.
+- A password you set in the web panel is stored in `config.yml` as a salted hash, not as plain text.
 - Slash commands and buttons both follow the role check.
 - `/play` links to internal addresses are refused, also through redirects or DNS (`block_local_ips`).
 - The container runs as a non-root user without extra privileges.

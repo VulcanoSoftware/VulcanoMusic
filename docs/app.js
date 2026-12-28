@@ -3,11 +3,27 @@ const $ = id => document.getElementById(id);
 const SCHEMA = window.CONFIG_SCHEMA;
 const CATEGORIES = {
   bot: 'Bot status', roles: 'Roles and permissions', autoleave: 'Leaving the voice channel', audio: 'Audio and queue', features: 'Commands',
-  downloads: 'Downloads', cache: 'Cache', security: 'Security', webpanel: 'Web panel', advanced: 'Advanced',
+  downloads: 'Downloads', cache: 'Cache', security: 'Security', webpanel: 'Control panel', advanced: 'Advanced',
 };
 // View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Connect, Speak
 const PERMISSIONS = 3263488;
-const HIDDEN = ['webpanel_password', 'radio_stations'];
+// The only settings most people care about, in plain words. The rest is under "More settings".
+const QUICK = {
+  presence_name: { label: 'Status text', description: 'Shown under the bot\'s name in Discord.' },
+  default_volume_percent: { label: 'Volume', description: 'How loud the bot starts.', slider: true },
+};
+const HIDDEN = ['webpanel_password', 'radio_stations', 'control_role_id', ...Object.keys(QUICK)];
+// Settings that only matter when another one is on.
+const ONLY_IF = {
+  presence_stream_url: () => config.presence_type === 'streaming',
+  auto_leave_timeout_seconds: () => config.auto_leave_enabled,
+  auto_leave_only_when_idle: () => config.auto_leave_enabled,
+  auto_leave_only_when_empty: () => config.auto_leave_enabled,
+  lofi_url: () => config.enable_lofi_command,
+  linganguli_url: () => config.enable_ling_command,
+  cache_max_storage_gb: () => config.cache_enabled,
+  webpanel_port: () => config.webpanel_enabled,
+};
 const config = Object.fromEntries(Object.entries(SCHEMA).map(([key, info]) => [key, info.default]));
 const errors = {};
 
@@ -15,7 +31,6 @@ const errors = {};
 const pages = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
 const repoName = (location.pathname.split('/')[1] || '').match(/^[\w.-]+$/)?.[0];
 const REPO = pages && repoName && !repoName.endsWith('.html') ? `${pages[1]}/${repoName}` : 'VulcanoSoftware/VulcanoMusicPublic';
-const FOLDER = REPO.split('/')[1];
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -51,11 +66,9 @@ function setError(key, input, message, text) {
 
 // === Settings, built from the bot's own schema ===
 function buildSettings() {
+  for (const [key, info] of Object.entries(QUICK)) $('quick').append(settingRow(key, { ...SCHEMA[key], ...info }));
   for (const [category, title] of Object.entries(CATEGORIES)) {
     const body = el('div', { className: 'body' });
-    if (category === 'roles') {
-      body.append(el('p', { textContent: 'Without roles, everyone in your server can control the bot. To get a role ID, turn on Developer Mode in Discord under Settings > Advanced, then right-click the role and choose Copy Role ID.' }));
-    }
     for (const [key, info] of Object.entries(SCHEMA)) {
       if (info.category === category && !HIDDEN.includes(key)) body.append(settingRow(key, info));
     }
@@ -75,17 +88,22 @@ function settingRow(key, info) {
     input = el('input', { type: number ? 'number' : 'text', autocomplete: 'off', value: info.type === 'role' && info.default === '0' ? '' : info.default ?? '' });
     if (number) Object.assign(input, { min: info.min, max: info.max, step: info.type === 'int' ? 1 : 'any' });
     if (info.type === 'role') input.placeholder = 'No role';
+    if (info.slider) input.type = 'range';
   }
   input.id = 'set-' + key;
   const message = el('p', { className: 'msg' });
+  const label = el('b', { textContent: info.label });
+  const showValue = () => { if (info.slider) label.textContent = `${info.label}: ${input.value}%`; };
+  showValue();
   input.addEventListener('input', () => {
     const { value, error } = parseSetting(info, info.type === 'bool' ? input.checked : input.value);
     if (!error) config[key] = value;
     setError(key, input, message, error);
+    showValue();
     update();
   });
-  return el('div', { className: 'setting' },
-    el('label', { htmlFor: input.id }, el('b', { textContent: info.label }), el('span', { textContent: info.description })), input, message);
+  return el('div', { className: 'setting pair', id: 'row-' + key },
+    el('label', { htmlFor: input.id }, label, el('span', { textContent: info.description })), input, message);
 }
 
 // === Radio stations ===
@@ -122,11 +140,12 @@ function readStations() {
 }
 
 // === Output files ===
-const platform = () => document.querySelector('input[name=platform]:checked').value;
+const system = () => document.querySelector('input[name=system]:checked').value;
+const usesDocker = () => !$('no-docker').checked;
 
 function buildEnv() {
-  const docker = platform() === 'docker';
-  const lines = ['# Keep this file private. Never put it on GitHub.', `DISCORD_TOKEN=${$('token').value.trim()}`];
+  const docker = usesDocker();
+  const lines = ['# Keep this file private. Never put it on GitHub.', `DISCORD_TOKEN=${readToken()}`];
   if ($('password').value) lines.push(`WEBPANEL_PASSWORD=${$('password').value}`);
   lines.push(`${docker ? 'WEBPANEL_BIND' : 'WEBPANEL_HOST'}=${$('access').value}`);
   if (docker && config.webpanel_port !== 8080) lines.push(`WEBPANEL_PORT=${config.webpanel_port}`);
@@ -147,8 +166,161 @@ function toYaml(object, indent = '') {
 function buildConfig() {
   const data = { ...config, webpanel_password: '', radio_stations: readStations() };
   // In Docker the port inside the container is fixed; WEBPANEL_PORT in .env is the outside port.
-  if (platform() === 'docker') data.webpanel_port = 8080;
+  if (usesDocker()) data.webpanel_port = 8080;
   return '# Made with the VulcanoMusic config generator.\n' + toYaml(data);
+}
+
+const ARCHIVE = `https://github.com/${REPO}/archive/HEAD.tar.gz`;
+
+// The start file checks Docker, downloads the bot, starts it and says in plain words how it went.
+function startWindows() {
+  const panel = config.webpanel_enabled;
+  return `@echo off
+setlocal
+title VulcanoMusic
+cd /d "%~dp0"
+if not exist ".env" goto notextracted
+
+:docker
+docker info >nul 2>&1
+if not errorlevel 1 goto files
+echo.
+echo Docker is not running yet.
+echo Open Docker Desktop from the Start menu and wait until it says "Engine running".
+echo Not installed yet? Get it at https://www.docker.com/products/docker-desktop/
+echo.
+pause
+goto docker
+
+:files
+if exist "main.py" goto start
+echo Downloading the bot...
+curl.exe -fL -o bot.tar.gz ${ARCHIVE}
+if errorlevel 1 goto nodownload
+tar.exe -xzf bot.tar.gz --strip-components=1 --exclude=*/config.yml
+if errorlevel 1 goto nodownload
+del bot.tar.gz
+
+:start
+echo Starting the bot. The first time takes a few minutes...
+docker compose up -d --build
+if errorlevel 1 goto failed
+set tries=0
+
+:wait
+docker compose logs 2>&1 | findstr /C:"Logged in as" >nul
+if not errorlevel 1 goto ready
+docker compose logs 2>&1 | findstr /C:"refused the token" >nul
+if not errorlevel 1 goto badtoken
+set /a tries+=1
+if %tries% geq 45 goto failed
+timeout /t 2 /nobreak >nul
+goto wait
+
+:ready
+echo.
+echo Your bot is online! Join a voice channel in Discord and type /play
+echo You can close this window. The bot keeps running.
+${panel ? `start "" http://localhost:${config.webpanel_port}\n` : ''}echo.
+pause
+exit /b 0
+
+:badtoken
+docker compose stop >nul 2>&1
+echo.
+echo Discord refused the token. Make a new one on the Discord website,
+echo paste it on the setup page, delete this folder and the zip, and download again.
+echo.
+pause
+exit /b 1
+
+:notextracted
+echo Close this window. Right-click the downloaded zip file, choose "Extract All",
+echo and open this file again from the new folder.
+echo.
+pause
+exit /b 1
+
+:nodownload
+if exist "main.py" del main.py
+echo.
+echo The download failed. Check your internet connection and try again.
+echo.
+pause
+exit /b 1
+
+:failed
+echo.
+echo The bot did not come online. These are its last messages:
+docker compose logs --tail 20
+echo.
+pause
+exit /b 1
+`.replace(/\n/g, '\r\n');
+}
+
+function startUnix() {
+  const port = config.webpanel_port;
+  return `#!/usr/bin/env bash
+cd "$(dirname "$0")" || exit 1
+chmod 600 .env
+
+if ! docker compose version >/dev/null 2>&1; then
+  echo "Docker is not installed yet. Get it at https://docs.docker.com/get-started/get-docker/ and try again."
+  exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is not running, or you may not use it."
+  echo "Mac: open Docker Desktop, wait until it says \\"Engine running\\" and try again."
+  echo "Linux: try again with: sudo bash start.sh"
+  exit 1
+fi
+
+if [ ! -f main.py ]; then
+  echo "Downloading the bot..."
+  if ! curl -fL -o bot.tar.gz ${ARCHIVE} || ! tar -xzf bot.tar.gz --strip-components=1 --exclude='*/config.yml'; then
+    rm -f main.py bot.tar.gz
+    echo "The download failed. Check your internet connection and try again."
+    exit 1
+  fi
+  rm -f bot.tar.gz
+fi
+
+# In the container the bot is user 1000, which must be able to save settings.
+if [ "$(uname)" = Linux ] && [ "$(id -u)" != 1000 ]; then
+  chown -R 1000 config.yml assets 2>/dev/null || echo "To save settings in the control panel, run: sudo chown -R 1000 config.yml assets"
+fi
+
+echo "Starting the bot. The first time takes a few minutes..."
+docker compose up -d --build || exit 1
+for _ in $(seq 45); do
+  logs=$(docker compose logs 2>&1)
+  case $logs in
+    *"Logged in as"*)
+      echo
+      echo "Your bot is online! Join a voice channel in Discord and type /play"
+${config.webpanel_enabled ? `      echo "Control panel: http://localhost:${port}"\n` : ''}      exit 0 ;;
+    *"refused the token"*)
+      docker compose stop >/dev/null 2>&1
+      echo
+      echo "Discord refused the token. Make a new one on the Discord website,"
+      echo "paste it on the setup page, delete this folder and the zip, and download again."
+      exit 1 ;;
+  esac
+  sleep 2
+done
+echo
+echo "The bot did not come online. These are its last messages:"
+docker compose logs --tail 20
+exit 1
+`;
+}
+
+function buildFiles() {
+  const files = { '.env': buildEnv(), 'config.yml': buildConfig() };
+  if (usesDocker()) files[system() === 'windows' ? 'start.bat' : 'start.sh'] = system() === 'windows' ? startWindows() : startUnix();
+  // One folder, so nothing ends up loose between other downloads.
+  return Object.fromEntries(Object.entries(files).map(([name, text]) => [`vulcanomusic/${name}`, text]));
 }
 
 // Minimal ZIP writer without compression. A ZIP keeps the name ".env" intact, which browsers often change.
@@ -194,39 +366,60 @@ function command(text) {
 const link = (href, textContent) => el('a', { href, textContent, target: '_blank', rel: 'noopener' });
 const code = textContent => el('code', { textContent });
 
+// Built once, so it keeps its state while the guide around it is drawn again.
+const downloadButton = el('button', { type: 'button', className: 'button', id: 'download', textContent: 'Download my bot' });
+
 function renderGuide() {
-  const kind = platform(), port = config.webpanel_port;
-  const clone = command(`git clone https://github.com/${REPO}.git\ncd ${FOLDER}`);
-  const extract = ['Download the zip below and extract it into the ', code(FOLDER), ' folder. Replace ', code('config.yml'), ' when asked.'];
-  const steps = {
-    docker: [
-      ['Install ', link('https://docs.docker.com/get-started/get-docker/', 'Docker'), ' and ', link('https://git-scm.com/downloads', 'Git'), '. On Windows and macOS, start Docker Desktop.'],
-      ['Open a terminal and download the bot:', clone],
+  const os = system();
+  const play = ['Join a voice channel in Discord and type ', code('/play'), ' followed by a song. Enjoy!'];
+  const extract = os === 'windows'
+    ? ['Open your ', code('Downloads'), ' folder, right-click ', code('vulcanomusic.zip'), ' and choose ', el('b', { textContent: 'Extract All' }), '.']
+    : null;
+  const unpack = os === 'mac' ? 'cd ~/Downloads\n[ -d vulcanomusic ] || unzip vulcanomusic.zip\ncd vulcanomusic' : 'cd ~/Downloads\nunzip -o vulcanomusic.zip\ncd vulcanomusic';
+  const dockerPage = os === 'linux' ? 'https://docs.docker.com/engine/install/' : 'https://www.docker.com/products/docker-desktop/';
+  const install = os === 'linux'
+    ? ['Install ', link(dockerPage, 'Docker'), '. This free program runs the bot for you.']
+    : ['Install ', link(dockerPage, 'Docker Desktop'), ' and open it. This free program runs the bot for you. You do not need an account.'];
+  let steps;
+  if (usesDocker()) {
+    steps = os === 'windows' ? [
+      install,
+      ['Download your bot: ', downloadButton],
       extract,
-      ['Start the bot. The first time takes a few minutes:', command('docker compose up -d --build')],
-      ['Check the log. You should see "Logged in as":', command('docker compose logs -f')],
-    ],
-    unix: [
-      ['Install Git, Python 3.11 or 3.12, FFmpeg and ', link('https://docs.deno.com/runtime/getting_started/installation/', 'Deno'), ' (YouTube needs it). On Debian or Ubuntu:', command('sudo apt install -y git python3-venv ffmpeg'), 'On macOS with Homebrew:', command('brew install git python@3.12 ffmpeg deno')],
-      ['Download the bot:', clone],
-      extract,
-      ['Install the Python packages:', command('python3 -m venv .venv\n.venv/bin/pip install -r requirements.txt')],
-      ['Start the bot. You should see "Logged in as":', command('.venv/bin/python main.py')],
-    ],
-    windows: [
-      ['Open PowerShell and install what the bot needs:', command('winget install Git.Git\nwinget install Python.Python.3.12\nwinget install Gyan.FFmpeg\nwinget install DenoLand.Deno')],
-      ['Close PowerShell, open it again and download the bot:', clone],
-      extract,
-      ['Install the Python packages:', command('py -3.12 -m venv .venv\n.venv\\Scripts\\pip install -r requirements.txt')],
-      ['Start the bot. You should see "Logged in as":', command('.venv\\Scripts\\python main.py')],
-    ],
-  }[kind];
-  steps.push(['Join a voice channel in Discord and type ', code('/play'), ' followed by a song.']);
-  if (config.webpanel_enabled) {
-    const address = `http://localhost:${port}`;
-    steps.push(['Open the web panel at ', link(address, address), $('password').value ? ' and log in with your web panel password.' : '. The temporary password is in the log.']);
+      ['In the new folder, open ', code('vulcanomusic'), ' and double-click ', code('start.bat'), '. If Windows shows a blue warning, choose ', el('b', { textContent: 'More info' }), ' and then ', el('b', { textContent: 'Run anyway' }), '. The first start takes a few minutes.'],
+    ] : [
+      install,
+      ['Download your bot: ', downloadButton],
+      [os === 'mac' ? 'Open the Terminal app (press Command + Space and type Terminal). Paste this and press Enter. The first start takes a few minutes:' : 'Open a terminal, paste this and press Enter. The first start takes a few minutes:',
+        command(`${unpack}\nbash start.sh`)],
+    ];
+  } else {
+    const fetchBot = os === 'windows'
+      ? `curl.exe -fL -o bot.tar.gz ${ARCHIVE}\ntar.exe -xzf bot.tar.gz --strip-components=1 --exclude=*/config.yml`
+      : `curl -fL ${ARCHIVE} | tar -xz --strip-components=1 --exclude='*/config.yml'`;
+    const tools = {
+      windows: ['Open PowerShell and install what the bot needs. Then close PowerShell:', command('winget install Python.Python.3.12\nwinget install Gyan.FFmpeg\nwinget install DenoLand.Deno')],
+      mac: ['Install what the bot needs with ', link('https://brew.sh', 'Homebrew'), ':', command('brew install python@3.12 ffmpeg deno')],
+      linux: ['Install Python 3.11 or newer, FFmpeg and ', link('https://docs.deno.com/runtime/getting_started/installation/', 'Deno'), '. On Debian or Ubuntu:', command('sudo apt install -y python3-venv ffmpeg curl unzip')],
+    }[os];
+    steps = [
+      tools,
+      ['Download your settings: ', downloadButton],
+      ...(extract ? [extract] : []),
+      os === 'windows'
+        ? ['Open the ', code('vulcanomusic'), ' folder that contains ', code('config.yml'), ', right-click an empty spot and choose ', el('b', { textContent: 'Open in Terminal' }), '. Download the bot:', command(fetchBot)]
+        : ['In a terminal, download the bot:', command(`${unpack}\n${fetchBot}`)],
+      ['Install the Python packages:', command(os === 'windows' ? 'py -3.12 -m venv .venv\n.venv\\Scripts\\pip install -r requirements.txt' : `${os === 'mac' ? 'python3.12' : 'python3'} -m venv .venv\n.venv/bin/pip install -r requirements.txt`)],
+      ['Start the bot. You should see "Logged in as":', command(os === 'windows' ? '.venv\\Scripts\\python main.py' : '.venv/bin/python main.py')],
+    ];
   }
+  steps.push(play);
   $('guide').replaceChildren(...steps.map(parts => el('li', {}, ...parts)));
+
+  const address = `http://localhost:${config.webpanel_port}`;
+  $('panel-info').hidden = !config.webpanel_enabled;
+  Object.assign($('panel-link'), { href: address, textContent: address });
+  $('panel-password').textContent = $('password').value || 'See the bot log: a new one at every start';
 }
 
 async function copy(text, button) {
@@ -237,34 +430,55 @@ async function copy(text, button) {
 }
 
 // === Main update ===
-function checkToken() {
-  const token = $('token').value.trim(), message = $('token-msg');
-  const valid = /^[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}$/.test(token);
-  $('invite').hidden = true;
-  $('token').setAttribute('aria-invalid', String(Boolean(token) && !valid));
-  message.classList.toggle('error', Boolean(token) && !valid);
-  if (!token) message.textContent = 'Treat the token like a password. Anyone who has it controls your bot.';
-  else if (!valid) message.textContent = 'This does not look like a bot token. Copy it from the Bot page, not the client secret or public key.';
-  else {
-    message.textContent = 'The token looks right.';
-    // The first part of a token is the bot's own ID.
-    let id = '';
-    try { id = atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')); } catch { /* no invite link then */ }
-    if (/^\d{15,22}$/.test(id)) {
-      $('invite-link').href = `https://discord.com/oauth2/authorize?client_id=${id}&permissions=${PERMISSIONS}&scope=bot+applications.commands`;
-      $('invite').hidden = false;
-    }
-  }
-  return valid;
+// People often copy a bit too much, such as quotes or "Bot " in front.
+const readToken = () => $('token').value.trim().replace(/^DISCORD_TOKEN=/, '').replace(/^["']|["']$/g, '').replace(/^Bot\s+/i, '').trim();
+
+// The first part of a token is the bot's own ID.
+function botId() {
+  const token = readToken();
+  if (!/^[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}$/.test(token)) return null;
+  try { return atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')).match(/^\d{15,22}$/)?.[0] ?? null; } catch { return null; }
+}
+
+function tokenProblem() {
+  const token = readToken();
+  if (!token) return 'Paste your bot token first.';
+  if (botId()) return '';
+  if (/^\d{15,22}$/.test(token)) return 'This is the Application ID. You need the token: choose Bot in the menu, then Reset Token.';
+  if (/^[0-9a-f]{64}$/i.test(token)) return 'This is the Public Key. You need the token: choose Bot in the menu, then Reset Token.';
+  if (/^[\w-]{32}$/.test(token)) return 'This looks like the Client Secret. You need the token: choose Bot in the menu, then Reset Token.';
+  return 'This is not a complete bot token. Choose Reset Token on the Bot page and copy it with the Copy button.';
+}
+
+function checkToken(strict = false) {
+  const problem = tokenProblem(), show = Boolean(problem) && (strict || Boolean(readToken()));
+  $('token').setAttribute('aria-invalid', String(show));
+  $('token-msg').textContent = show ? problem : problem ? '' : 'Looks good!';
+  $('token-msg').className = show ? 'msg error' : 'msg ok';
+  if (!problem) $('invite-link').href = `https://discord.com/oauth2/authorize?client_id=${botId()}&permissions=${PERMISSIONS}&scope=bot+applications.commands`;
+  return !problem;
+}
+
+function checkRole() {
+  const limited = document.querySelector('input[name=control]:checked').value === 'role', id = $('role').value.trim();
+  $('role-field').hidden = !limited;
+  const valid = !limited || /^\d{15,22}$/.test(id);
+  config.control_role_id = limited && valid ? id : '0';
+  // An empty field is only a mistake once someone wants to continue.
+  setError('role', $('role'), null, valid ? '' : id ? 'A role ID is a long number, not the name of the role.' : 'Fill in the role ID, or choose Everyone.');
+  if (!id) $('role').setAttribute('aria-invalid', 'false');
+  $('role-msg').textContent = id ? errors.role || '' : '';
 }
 
 function update() {
   const tokenOk = checkToken();
+  checkRole();
+  for (const [key, needed] of Object.entries(ONLY_IF)) $('row-' + key).hidden = !needed();
   const password = $('password').value;
   const passwordError = password && !/^[\w!@%^*+=.,:?~-]{8,128}$/.test(password)
     ? 'Use at least 8 letters, digits or ! @ % ^ * _ + = . , : ? ~ -' : '';
   setError('password', $('password'), null, passwordError);
-  $('password-msg').textContent = passwordError || (password ? 'You need this to log in to the web panel, so keep it somewhere safe.' : 'Without a password, the bot shows a temporary one in its log at every start.');
+  $('password-msg').textContent = passwordError || (password ? 'We made a strong one for you. You see it again in the last step.' : 'Without a password, the bot shows a temporary one in its log at every start.');
   $('password-msg').classList.toggle('error', Boolean(passwordError));
 
   const [youtube, spotifyId, spotifySecret] = ['youtube', 'spotify-id', 'spotify-secret'].map(id => $(id).value.trim());
@@ -276,10 +490,56 @@ function update() {
   $('config-file').textContent = buildConfig();
   $('env-file').textContent = buildEnv();
   renderGuide();
-  const problems = [...(tokenOk ? [] : ['Fill in your Discord bot token in step 1.']),
-    ...Object.entries(errors).map(([key, text]) => SCHEMA[key] ? `${SCHEMA[key].label}: ${text}` : key === 'password' ? `Web panel password: ${text}` : text)];
+  const problems = [...(tokenOk ? [] : ['Paste your bot token in step 1.']), ...activeErrors().map(key => errors[key])];
   $('problems').textContent = problems.join(' ');
-  $('download').disabled = problems.length > 0;
+  downloadButton.disabled = problems.length > 0;
+}
+
+// Mistakes in a setting that is hidden do not matter: the last correct value is used.
+const activeErrors = () => Object.keys(errors).filter(key => !ONLY_IF[key] || ONLY_IF[key]());
+
+// === Wizard: one question at a time ===
+const screens = [...document.querySelectorAll('.step')], tabs = [...document.querySelectorAll('#progress button')];
+let current = 0, furthest = 0, downloaded = false;
+
+function show(index) {
+  current = index;
+  furthest = Math.max(furthest, index);
+  screens.forEach((screen, i) => { screen.hidden = i !== index; });
+  tabs.forEach((tab, i) => {
+    tab.disabled = i > furthest;
+    tab.classList.toggle('done', i < index);
+    if (i === index) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
+  });
+  $('back').hidden = index === 0;
+  $('next').hidden = index === screens.length - 1;
+}
+
+function go(index) {
+  if (index > current && !stepIsComplete(index)) return;
+  show(index);
+  scrollTo(0, 0);
+  screens[index].querySelector('h2').focus({ preventScroll: true });
+}
+
+// Before moving on, show the first mistake and put the cursor there.
+function stepIsComplete(target) {
+  if (!checkToken(true)) { show(0); $('token').focus(); return false; }
+  if (target <= 2) return true;
+  const [key] = activeErrors();
+  if (!key) return true;
+  show(2);
+  const field = { role: $('role'), password: $('password'), keys: $('youtube'), stations: document.querySelector('.station [aria-invalid=true]') }[key] || $('set-' + key);
+  if (key === 'role') { $('role-msg').textContent = errors.role; field.setAttribute('aria-invalid', 'true'); }
+  for (let box = field.closest('details'); box; box = box.parentElement.closest('details')) box.open = true;
+  field.focus();
+  return false;
+}
+
+function detectSystem() {
+  const name = `${navigator.userAgentData?.platform || ''} ${navigator.userAgent}`;
+  const os = /windows/i.test(name) ? 'windows' : /mac|iphone|ipad/i.test(name) ? 'mac' : /linux|x11/i.test(name) && !/android/i.test(name) ? 'linux' : 'windows';
+  document.querySelector(`input[name=system][value=${os}]`).checked = true;
 }
 
 function generatePassword() {
@@ -293,11 +553,13 @@ function generatePassword() {
 }
 
 document.querySelector('.repo-link').href = `https://github.com/${REPO}`;
+document.querySelector('.readme-link').href = `https://github.com/${REPO}#youtube-cookies`;
+detectSystem();
 buildSettings();
 for (const [id, station] of Object.entries(SCHEMA.radio_stations.default)) addStation(station, id);
 generatePassword();
-for (const id of ['token', 'password', 'access', 'youtube', 'spotify-id', 'spotify-secret']) $(id).addEventListener('input', update);
-document.querySelectorAll('input[name=platform]').forEach(input => input.addEventListener('change', update));
+for (const id of ['token', 'role', 'password', 'access', 'youtube', 'spotify-id', 'spotify-secret']) $(id).addEventListener('input', update);
+document.querySelectorAll('input[name=system], input[name=control], #no-docker').forEach(input => input.addEventListener('change', update));
 $('new-password').addEventListener('click', () => { generatePassword(); update(); });
 $('add-station').addEventListener('click', () => { addStation().querySelector('.name').focus(); update(); });
 document.querySelector('[data-show]').addEventListener('click', e => {
@@ -306,9 +568,18 @@ document.querySelector('[data-show]').addEventListener('click', e => {
   e.target.textContent = hidden ? 'Hide' : 'Show';
 });
 document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', () => copy($(button.dataset.copy).textContent, button)));
-$('download').addEventListener('click', () => {
-  const url = URL.createObjectURL(makeZip({ '.env': buildEnv(), 'config.yml': buildConfig() }));
-  el('a', { href: url, download: 'vulcanomusic-config.zip' }).click();
+downloadButton.addEventListener('click', () => {
+  const url = URL.createObjectURL(makeZip(buildFiles()));
+  el('a', { href: url, download: 'vulcanomusic.zip' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  downloaded = true;
+  downloadButton.textContent = 'Downloaded. Download again';
 });
+$('next').addEventListener('click', () => go(current + 1));
+$('back').addEventListener('click', () => go(current - 1));
+tabs.forEach((tab, i) => tab.addEventListener('click', () => go(i)));
+$('token').addEventListener('keydown', e => { if (e.key === 'Enter') go(1); });
+// Nothing is stored, so warn before closing the page loses the token.
+addEventListener('beforeunload', e => { if (readToken() && !downloaded) e.preventDefault(); });
 update();
+show(0);

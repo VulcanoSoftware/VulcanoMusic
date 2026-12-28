@@ -1,11 +1,11 @@
 """VulcanoMusic — Discord music bot with a built-in web panel.
 
 Layout of this file:
-  1. Paths, logging and configuration (schema + validatie)
-  2. Network security (SSRF-bescherming)
-  3. Downloading (YouTube, Spotify, SoundCloud, directe links)
-  4. Playback (MusicBot-cog, knoppen, radio)
-  5. Maintenance (yt-dlp-update, wekelijkse herstart)
+  1. Paths, logging and configuration (schema + validation)
+  2. Network security (SSRF protection)
+  3. Downloading (YouTube, Spotify, SoundCloud, direct links)
+  4. Playback (MusicBot cog, buttons, radio)
+  5. Maintenance (yt-dlp update, weekly restart)
   6. Web panel (FastAPI)
   7. Entry point
 """
@@ -13,6 +13,8 @@ Layout of this file:
 import asyncio
 import contextlib
 import datetime
+import hashlib
+import html.parser
 import ipaddress
 import json
 import logging
@@ -268,6 +270,26 @@ def validate_setting(key: str, value):
     return text
 
 
+PASSWORD_HASH = re.compile(r'scrypt\$([0-9a-f]{32})\$([0-9a-f]{64})')
+
+
+def hash_password(password: str, salt: Optional[bytes] = None) -> str:
+    """Salted hash, so a config.yml that is shared or committed does not reveal the password."""
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode('utf-8', 'replace'), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+    return f'scrypt${salt.hex()}${digest.hex()}'
+
+
+def password_matches(password, stored: str) -> bool:
+    """Compare with a hash, or with plain text from .env or a hand-written config.yml."""
+    if not isinstance(password, str):
+        return False
+    match = PASSWORD_HASH.fullmatch(stored)
+    if match:
+        password = hash_password(password, bytes.fromhex(match.group(1)))
+    return secrets.compare_digest(password.encode('utf-8', 'replace'), stored.encode('utf-8', 'replace'))
+
+
 class ConfigError(Exception):
     """config.yml cannot be read."""
 
@@ -332,6 +354,8 @@ class ConfigManager:
                 continue  # empty = keep
             try:
                 clean[key] = validate_setting(key, value)
+                if CONFIG_SCHEMA[key]['type'] == 'password' and not PASSWORD_HASH.fullmatch(clean[key]):
+                    clean[key] = hash_password(clean[key])
             except ValueError as e:
                 errors.append(f"{CONFIG_SCHEMA[key]['label']} {e}")
         if errors:
@@ -459,7 +483,8 @@ MAX_HTML_BYTES = 1024 * 1024
 AUDIO_EXTENSIONS = ('.mp3', '.wav', '.ogg', '.oga', '.flac', '.m4a', '.aac', '.opus', '.wma', '.aiff', '.webm', '.mp4')
 
 YOUTUBE_HOSTS = {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtube-nocookie.com'}
-SOUNDCLOUD_HOSTS = {'soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com'}
+# on.soundcloud.com is a link shortener: _direct follows it with the address checks.
+SOUNDCLOUD_HOSTS = {'soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com'}
 SPOTIFY_HOSTS = {'open.spotify.com', 'play.spotify.com'}
 
 YOUTUBE_API_URL = 'https://www.googleapis.com/youtube/v3/search'
@@ -467,6 +492,13 @@ SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token'
 SPOTIFY_API_URL = 'https://api.spotify.com/v1'
 # Second try without a login: YouTube sometimes refuses one kind of player but not another.
 ALTERNATIVE_YOUTUBE_CLIENTS = 'web_embedded,tv,web_safari'
+# If the best match is refused (age limit, live, paid), the next result is played instead.
+SEARCH_RESULTS = 3
+YOUTUBE_SEARCH, SOUNDCLOUD_SEARCH = f'ytsearch{SEARCH_RESULTS}:', f'scsearch{SEARCH_RESULTS}:'
+# Without the generic extractor yt-dlp only talks to known services, never to an address from a page.
+YTDLP_EXTRACTORS = 'default,-generic'
+# Downloaded files may not make ffmpeg open network addresses.
+LOCAL_FILE_OPTIONS = ('-protocol_whitelist', 'file')
 
 
 @dataclass(frozen=True)
@@ -549,40 +581,68 @@ def spotify_track_id(url: str) -> Optional[str]:
     return match.group(1)
 
 
+class PageTags(html.parser.HTMLParser):
+    """Collects the tags and scripts of a page in one pass.
+
+    Pages come from strangers. Regular expressions over a whole page can take
+    minutes on a crafted one, which would freeze the bot for every server.
+    """
+
+    def __init__(self, page: str):
+        super().__init__()
+        self.tags: list = []  # (name, {attribute: value})
+        self.scripts: list = []
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, {name: value or '' for name, value in attrs}))
+
+    def handle_data(self, data):
+        if self.lasttag == 'script':
+            self.scripts.append(data)
+
+    def attributes(self, *names):
+        return [attrs for tag, attrs in self.tags if tag in names]
+
+
 def parse_spotify_page(page: str) -> Optional[str]:
     """Get 'artist - title' from the Open Graph tags of a Spotify track page."""
-    import html
-
-    def meta(name):
-        for tag in re.findall(r'<meta\b[^>]*>', page, re.IGNORECASE):
-            attrs = dict((k.lower(), a or b) for k, a, b in re.findall(r'([\w:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', tag))
-            if attrs.get('property', attrs.get('name')) == name:
-                return html.unescape(attrs.get('content', '')).strip()
-        return ''
-
-    title = meta('og:title')
+    meta = {}
+    for attrs in PageTags(page).attributes('meta'):
+        meta.setdefault(attrs.get('property', attrs.get('name')), attrs.get('content', '').strip())
+    title = meta.get('og:title')
     if not title:
         return None
     # og:description looks like "Artist · Album · Song · 2024".
-    parts = [p.strip() for p in meta('og:description').split('·')]
+    parts = [p.strip() for p in meta.get('og:description', '').split('·')]
     artist = parts[0] if len(parts) >= 3 else ''
     return f'{artist} - {title}' if artist else title
 
 
 def find_link_in_html(page: str, base_url: str) -> Optional[str]:
     """Find the audio or redirect link in an HTML page."""
-    patterns = (
-        r'<meta\s+http-equiv=["\']?refresh["\']?[^>]*content=["\'][^"\'>]*?url=([^"\'>]+)["\']',
-        r'<(?:audio|source)\b[^>]*\ssrc=["\']([^"\']+)["\']',
-        r'window\.location(?:\.href)?\s*=\s*["\']([^"\']+)["\']',
-        r'<a\b[^>]*\shref=["\']([^"\']+\.(?:mp3|wav|ogg|flac|m4a|aac|opus)(?:\?[^"\']*)?)["\']',
-        r'<iframe\b[^>]*\ssrc=["\']((?:https?:)?//(?:www\.)?youtube(?:-nocookie)?\.com/embed/[^"\']+)["\']',
-    )
-    for pattern in patterns:
-        match = re.search(pattern, page, re.IGNORECASE)
-        if match:
-            return urllib.parse.urljoin(base_url, match.group(1).replace('&amp;', '&').strip())
-    return None
+    parsed = PageTags(page)
+
+    def candidates():
+        for attrs in parsed.attributes('meta'):
+            # content looks like "0; url=https://..."
+            _, found, target = attrs.get('content', '').partition('=')
+            if attrs.get('http-equiv', '').lower() == 'refresh' and found:
+                yield target.strip(' \'"')
+        for attrs in parsed.attributes('audio', 'source'):
+            yield attrs.get('src', '')
+        for script in parsed.scripts:
+            match = re.search(r'window\.location(?:\.href)?\s*=\s*["\']([^"\']+)["\']', script)
+            yield match.group(1) if match else ''
+        for attrs in parsed.attributes('a'):
+            href = attrs.get('href', '')
+            yield href if href.split('#')[0].split('?')[0].lower().endswith(AUDIO_EXTENSIONS) else ''
+        for attrs in parsed.attributes('iframe'):
+            src = attrs.get('src', '')
+            yield src if re.match(r'(?:https?:)?//(?:www\.)?youtube(?:-nocookie)?\.com/embed/', src, re.IGNORECASE) else ''
+
+    link = next((c for c in map(str.strip, candidates()) if c), None)
+    return urllib.parse.urljoin(base_url, link) if link else None
 
 
 def looks_like_playlist_or_text(head: bytes) -> bool:
@@ -594,7 +654,7 @@ def looks_like_playlist_or_text(head: bytes) -> bool:
 async def probe_audio(path: str) -> dict:
     """Read duration and tags with ffprobe. Empty dict if it is not audio."""
     process = await asyncio.create_subprocess_exec(
-        'ffprobe', '-v', 'quiet', '-of', 'json',
+        'ffprobe', '-v', 'quiet', *LOCAL_FILE_OPTIONS, '-of', 'json',
         '-show_entries', 'format=duration:format_tags=title,artist:stream=codec_type',
         path,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
@@ -719,15 +779,18 @@ class Downloader:
     async def _search(self, query: str, progress: Progress) -> Track:
         """Play the best match: YouTube first, SoundCloud when YouTube refuses."""
         progress.status('🔍 Searching YouTube...')
-        target = await self._youtube_api_search(query) or f'ytsearch1:{query}'
-        try:
-            return await self._ytdlp(target, progress)
-        except UserError as youtube_error:
-            progress.status('🔍 YouTube refused, trying SoundCloud...')
+        api_match = await self._youtube_api_search(query)
+        youtube_error = None
+        for target in (api_match, YOUTUBE_SEARCH + query, SOUNDCLOUD_SEARCH + query):
+            if not target:
+                continue
+            if target.startswith(SOUNDCLOUD_SEARCH):
+                progress.status('🔍 YouTube refused, trying SoundCloud...')
             try:
-                return await self._ytdlp(f'scsearch1:{query}', progress)
-            except UserError:
-                raise youtube_error from None
+                return await self._ytdlp(target, progress)
+            except UserError as e:
+                youtube_error = youtube_error or e
+        raise youtube_error
 
     async def _youtube_api_search(self, query: str) -> Optional[str]:
         if not self.keys.youtube:
@@ -795,7 +858,7 @@ class Downloader:
                         raise UserError('This is a live stream. Add it as a radio station in the web panel.')
                     if 'text/html' in response.headers.get('Content-Type', '').lower():
                         body = await self._read_limited(response, MAX_HTML_BYTES)
-                        target = find_link_in_html(body.decode('utf-8', 'replace'), final_url)
+                        target = await asyncio.to_thread(find_link_in_html, body.decode('utf-8', 'replace'), final_url)
                         if not target or target == final_url:
                             raise UserError('I cannot find any audio on this page.')
                         return await self._from_url(target, progress, depth + 1)
@@ -893,7 +956,7 @@ class Downloader:
         return None
 
     async def _ytdlp(self, target: str, progress: Progress) -> Track:
-        youtube = target.startswith(('ytsearch1:', 'https://www.youtube.com/'))
+        youtube = target.startswith((YOUTUBE_SEARCH, 'https://www.youtube.com/'))
         attempts = ['none']
         if youtube:
             attempts.append('alternative')
@@ -917,7 +980,8 @@ class Downloader:
         prefix = uuid.uuid4().hex
         cookie_copy = None
         cmd = [
-            sys.executable, '-m', 'yt_dlp', '--ignore-config', '--no-playlist', '--playlist-items', '1',
+            sys.executable, '-m', 'yt_dlp', '--ignore-config', '--ies', YTDLP_EXTRACTORS,
+            '--no-playlist', '--playlist-items', f'1:{SEARCH_RESULTS}', '--max-downloads', '1', '--skip-playlist-after-errors', '2',
             '--match-filter', '!is_live', '--max-filesize', f"{self.config.get('max_download_mb')}M",
             # SoundCloud offers 30-second previews of paid tracks: skip those.
             '--format', 'bestaudio[format_id!*=preview]/best[format_id!*=preview]', '--no-mtime', '--no-simulate', '--newline', '--progress',
@@ -1006,13 +1070,16 @@ class Downloader:
         cache_on = self.config.get('cache_enabled')
         limit = self.config.get('cache_max_storage_gb') * 1024 ** 3
         total = sum(size for _, size, _ in entries)
+        # Tracks from before a restart are no longer in the index and would only waste space.
+        indexed = {t.file_path for t in list(self._cached.values())}
         for mtime, size, path in sorted(entries):
             if path in active or mtime > cutoff:
                 continue
-            if cache_on and total <= limit and not path.endswith('.part'):
+            if cache_on and total <= limit and path in indexed:
                 continue
             remove_file(path)
             total -= size
+        self._cached = {key: t for key, t in list(self._cached.items()) if os.path.exists(t.file_path)}
 
 
 def remove_file(path: Optional[str]):
@@ -1286,7 +1353,7 @@ class MusicBot(commands.Cog):
         if track.is_stream:
             audio = discord.FFmpegPCMAudio(track.url, before_options=STREAM_BEFORE_OPTIONS, options='-vn')
         else:
-            audio = discord.FFmpegPCMAudio(track.file_path, options='-vn')
+            audio = discord.FFmpegPCMAudio(track.file_path, before_options=' '.join(LOCAL_FILE_OPTIONS), options='-vn')
         source = discord.PCMVolumeTransformer(audio, volume=p.volume)
 
         p.token += 1
@@ -2019,7 +2086,7 @@ class PanelAuth:
         self.env_password = os.environ.pop('WEBPANEL_PASSWORD', '') or ''
         self.open_access = env_flag('WEBPANEL_ALLOW_NO_PASSWORD', False)
         self.generated = secrets.token_urlsafe(12)
-        self._sessions: dict = {}  # {token: (expiry, password)}
+        self._sessions: dict = {}  # {token: (expiry, stored password)}
         self._failures: dict = {}  # {ip: [timestamps]}
 
     @property
@@ -2040,7 +2107,7 @@ class PanelAuth:
         if len(recent) >= LOGIN_ATTEMPTS_PER_MINUTE:
             raise HTTPException(429, 'Too many attempts. Wait a minute.')
         current = self.password
-        if current and not (isinstance(password, str) and secrets.compare_digest(password.encode(), current.encode())):
+        if current and not password_matches(password, current):
             self._failures[client] = [*recent, now]
             raise HTTPException(403, 'Wrong password')
         self._failures.pop(client, None)

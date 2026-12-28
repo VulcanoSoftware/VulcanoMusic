@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Set up your own VulcanoMusic Discord music bot in a few minutes. All you need is a Discord bot token.">
+<meta name="description" content="Set up your own VulcanoMusic Discord music bot in a few minutes. No technical knowledge needed.">
 <title>VulcanoMusic setup</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2358a6ff' stroke-width='2'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -14,131 +14,173 @@
 <header>
   <div class="wrap bar">
     <strong class="logo">VulcanoMusic</strong>
-    <nav aria-label="Steps">
-      <a href="#bot">1. Bot</a><a href="#run">2. Run</a><a href="#options">3. Options</a><a href="#start">4. Start</a>
-    </nav>
     <a class="repo-link" href="https://github.com/VulcanoSoftware/VulcanoMusicPublic">GitHub</a>
   </div>
 </header>
 
 <main class="wrap">
-  <section class="intro">
-    <h1>Set up your music bot</h1>
-    <p>Fill in your Discord bot token, download two files and start the bot. Everything else on this page is optional.</p>
-    <p class="note">Nothing you type leaves your browser. This page makes no network requests and stores nothing.</p>
-    <noscript><p class="error">This page needs JavaScript to build your files. You can also copy <code>.env.example</code> to <code>.env</code> by hand.</p></noscript>
-  </section>
-
-  <section id="bot">
-    <h2><span class="num">1</span> Create your Discord bot</h2>
-    <ol class="steps">
-      <li>Open the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a> and choose <b>New Application</b>.</li>
-      <li>Go to <b>Bot</b>, choose <b>Reset Token</b> and copy the token. You can leave all privileged intents off.</li>
-      <li>Paste the token here.</li>
+  <h1>Set up your music bot</h1>
+  <noscript><p class="error">This page needs JavaScript. You can also follow the README on GitHub.</p></noscript>
+  <nav aria-label="Steps">
+    <ol id="progress">
+      <li><button type="button">Create</button></li>
+      <li><button type="button">Invite</button></li>
+      <li><button type="button">Settings</button></li>
+      <li><button type="button">Start</button></li>
     </ol>
-    <label class="field" for="token"><span>Discord bot token <em>required</em></span></label>
+  </nav>
+
+  <section class="step">
+    <h2 tabindex="-1">Create your bot in Discord</h2>
+    <p>Every music bot needs its own Discord account. You make one for free, on Discord's own website.</p>
+    <ol class="steps">
+      <li><a href="https://discord.com/developers/applications?new_application=true" target="_blank" rel="noopener">Open the Discord website for bots</a> and log in. Choose <b>New Application</b> if no window opens, type a name for your bot and choose <b>Create</b>.</li>
+      <li>In the menu on that page, choose <b>Bot</b>.</li>
+      <li>Choose <b>Reset Token</b>, confirm, and then choose <b>Copy</b>.</li>
+      <li>Come back here and paste what you copied:</li>
+    </ol>
+    <label class="field" for="token">Bot token</label>
     <div class="row">
-      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your bot token" aria-describedby="token-msg">
+      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste it here" aria-describedby="token-msg">
       <button type="button" class="ghost" data-show="token">Show</button>
     </div>
-    <p class="msg" id="token-msg" role="status">Treat the token like a password. Anyone who has it controls your bot.</p>
-    <p id="invite" hidden><a id="invite-link" class="button" target="_blank" rel="noopener">Invite the bot to your server</a></p>
+    <p class="msg" id="token-msg" role="status"></p>
+    <p class="note">The token is your bot's password, so never share it. It stays on your computer: this page sends nothing and saves nothing.</p>
   </section>
 
-  <section id="run">
-    <h2><span class="num">2</span> Choose how to run it</h2>
-    <div class="choices" role="radiogroup" aria-label="How to run the bot">
-      <label><input type="radio" name="platform" value="docker" checked><b>Docker</b><span>Recommended. Works on Windows, macOS, Linux and most NAS systems.</span></label>
-      <label><input type="radio" name="platform" value="unix"><b>Linux or macOS</b><span>Runs directly with Python.</span></label>
-      <label><input type="radio" name="platform" value="windows"><b>Windows</b><span>Runs directly with Python.</span></label>
-    </div>
-
-    <h3>Web panel</h3>
-    <p>The bot has a web panel where you can change settings, radio stations and the queue.</p>
-    <label class="field" for="password"><span>Web panel password</span></label>
-    <div class="row">
-      <input id="password" type="text" autocomplete="off" spellcheck="false" aria-describedby="password-msg">
-      <button type="button" class="ghost" id="new-password">Generate</button>
-    </div>
-    <p class="msg" id="password-msg" role="status"></p>
-    <label class="field" for="access"><span>Who can open the web panel</span></label>
-    <select id="access">
-      <option value="127.0.0.1">Only the computer the bot runs on</option>
-      <option value="0.0.0.0">Every device on my network</option>
-    </select>
-    <p class="msg">Do not expose the panel to the internet without an HTTPS reverse proxy.</p>
+  <section class="step">
+    <h2 tabindex="-1">Invite the bot to your server</h2>
+    <p>Discord opens in a new tab. Choose your server, then choose <b>Authorize</b>.</p>
+    <p><a id="invite-link" class="button" target="_blank" rel="noopener">Invite my bot</a></p>
+    <p class="msg">The bot appears as offline in your server. That is normal: you start it in the last step.</p>
+    <p class="msg">Is your server not in the list? Then you need the <b>Manage Server</b> permission there. Ask the owner.</p>
   </section>
 
-  <section id="options">
-    <h2><span class="num">3</span> Options <em>optional</em></h2>
-    <p>The defaults work well. You can change all of this later in the web panel, except the API keys.</p>
-    <div id="settings"></div>
-
-    <details>
-      <summary>Radio stations</summary>
-      <div class="body">
-        <p>Stations for the <code>/radio</code> command. Use the direct address of the audio stream.</p>
-        <div id="stations"></div>
-        <button type="button" class="ghost" id="add-station">Add station</button>
+  <section class="step">
+    <h2 tabindex="-1">Make it yours</h2>
+    <p>Everything is already filled in. Happy with it? Just choose <b>Next</b>.</p>
+    <div id="quick"></div>
+    <fieldset class="setting">
+      <legend>Who can control the music?</legend>
+      <div class="choices two">
+        <label><input type="radio" name="control" value="everyone" checked><b>Everyone</b><span>Anyone in your server</span></label>
+        <label><input type="radio" name="control" value="role"><b>Only one role</b><span>For example DJ</span></label>
       </div>
-    </details>
-
-    <details id="keys">
-      <summary>API keys</summary>
-      <div class="body">
-        <p>The bot searches YouTube and looks up Spotify tracks without any keys. With keys it uses the official APIs, which is more reliable. If a key fails or runs out of quota, the bot carries on without it.</p>
-        <label class="field" for="youtube"><span>YouTube Data API key</span></label>
-        <input id="youtube" class="key" type="password" autocomplete="off" spellcheck="false">
-        <p class="msg">In the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud console</a>, enable <b>YouTube Data API v3</b>, then create an API key under <b>Credentials</b>.</p>
-        <label class="field" for="spotify-id"><span>Spotify client ID</span></label>
-        <input id="spotify-id" class="key" type="text" autocomplete="off" spellcheck="false">
-        <label class="field" for="spotify-secret"><span>Spotify client secret</span></label>
-        <input id="spotify-secret" class="key" type="password" autocomplete="off" spellcheck="false">
-        <p class="msg">Create an app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify dashboard</a> and copy both values from its settings.</p>
-        <p class="msg error" id="keys-msg" role="status"></p>
+      <div id="role-field" hidden>
+        <label class="field" for="role">Role ID</label>
+        <input id="role" type="text" inputmode="numeric" autocomplete="off" placeholder="For example 123456789012345678" aria-describedby="role-msg">
+        <p class="msg error" id="role-msg" role="status"></p>
+        <p class="msg">To find it: in Discord, open <b>User Settings &gt; Advanced</b> and turn on <b>Developer Mode</b>. Then open <b>Server Settings &gt; Roles</b>, right-click the role and choose <b>Copy Role ID</b>.</p>
       </div>
-    </details>
+    </fieldset>
 
-    <details>
-      <summary>YouTube cookies</summary>
+    <details id="more">
+      <summary>More settings <em>you can skip these</em></summary>
       <div class="body">
-        <p>You do not need cookies. They only help when YouTube refuses to play without a login, for example with age-restricted videos or on some hosting providers. API keys cannot replace a login in that case, because YouTube's API does not provide audio.</p>
-        <p>To add them, export <code>cookies.txt</code> with a browser extension and put it in the <code>cookies</code> folder of the bot. Use a separate Google account: the file gives full access to it.</p>
+        <p>You can also change these later in the bot's control panel, except the API keys.</p>
+        <div id="settings"></div>
+        <details>
+          <summary>Radio stations</summary>
+          <div class="body">
+            <p>Stations for the <code>/radio</code> command. Use the direct address of the audio stream.</p>
+            <div id="stations"></div>
+            <button type="button" class="ghost" id="add-station">Add station</button>
+          </div>
+        </details>
+        <details>
+          <summary>Control panel access</summary>
+          <div class="body">
+            <p>The control panel is a web page where you manage the bot.</p>
+            <label class="field" for="password">Password</label>
+            <div class="row">
+              <input id="password" type="text" autocomplete="off" spellcheck="false" aria-describedby="password-msg">
+              <button type="button" class="ghost" id="new-password">New password</button>
+            </div>
+            <p class="msg" id="password-msg" role="status"></p>
+            <label class="field" for="access">Who can open it</label>
+            <select id="access">
+              <option value="127.0.0.1">Only the computer the bot runs on</option>
+              <option value="0.0.0.0">Every device on my home network</option>
+            </select>
+            <p class="msg">Do not open the panel to the internet without an HTTPS reverse proxy.</p>
+          </div>
+        </details>
+        <details>
+          <summary>API keys</summary>
+          <div class="body">
+            <p>You do not need these. With keys the bot searches through the official YouTube and Spotify services, which is a bit more reliable.</p>
+            <label class="field" for="youtube">YouTube Data API key</label>
+            <input id="youtube" class="key" type="password" autocomplete="off" spellcheck="false">
+            <p class="msg">In the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud console</a>, enable <b>YouTube Data API v3</b>, then create an API key under <b>Credentials</b>.</p>
+            <label class="field" for="spotify-id">Spotify client ID</label>
+            <input id="spotify-id" class="key" type="text" autocomplete="off" spellcheck="false">
+            <label class="field" for="spotify-secret">Spotify client secret</label>
+            <input id="spotify-secret" class="key" type="password" autocomplete="off" spellcheck="false">
+            <p class="msg">Create an app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify dashboard</a> and copy both values from its settings.</p>
+            <p class="msg error" id="keys-msg" role="status"></p>
+          </div>
+        </details>
       </div>
     </details>
   </section>
 
-  <section id="start">
-    <h2><span class="num">4</span> Download and start</h2>
+  <section class="step">
+    <h2 tabindex="-1">Start your bot</h2>
+    <p>The bot runs on your own computer and plays music as long as that computer is on.</p>
+    <fieldset>
+      <legend>Which computer do you use?</legend>
+      <div class="choices">
+        <label><input type="radio" name="system" value="windows" checked><b>Windows</b></label>
+        <label><input type="radio" name="system" value="mac"><b>Mac</b></label>
+        <label><input type="radio" name="system" value="linux"><b>Linux</b></label>
+      </div>
+    </fieldset>
+    <ol class="steps big" id="guide"></ol>
     <p class="msg error" id="problems" role="status"></p>
-    <ol class="steps" id="guide"></ol>
-    <p><button type="button" id="download" class="button">Download vulcanomusic-config.zip</button></p>
+    <div id="panel-info" class="card">
+      <b>Your control panel</b>
+      <p>Change settings, radio stations and the queue at <a id="panel-link" target="_blank" rel="noopener"></a>. Keep this password somewhere safe:</p>
+      <div class="command"><pre id="panel-password"></pre><button type="button" class="ghost" data-copy="panel-password">Copy</button></div>
+    </div>
+
     <details>
-      <summary>View or copy the files</summary>
+      <summary>Something does not work</summary>
       <div class="body">
+        <dl>
+          <dt>Docker does not start on Windows</dt>
+          <dd>Restart your computer and open Docker Desktop again. If it mentions WSL or virtualization, follow the instructions it shows.</dd>
+          <dt>The commands do not show up in Discord</dt>
+          <dd>Restart Discord. Still nothing? Invite the bot again in step 2.</dd>
+          <dt>Discord refused the token</dt>
+          <dd>Choose Reset Token on the Discord website, paste the new token in step 1, delete the old <code>vulcanomusic</code> folder and zip from your Downloads folder, then download and start again.</dd>
+          <dt>You do not have permission to control this bot</dt>
+          <dd>You limited the bot to a role that you do not have. Give yourself that role in Discord.</dd>
+          <dt>A YouTube video is refused</dt>
+          <dd>Try another version of the song. YouTube wants a login for some videos. The <a class="readme-link" target="_blank" rel="noopener">README</a> explains how to add cookies, which is optional.</dd>
+          <dt>How do I stop the bot?</dt>
+          <dd>Close Docker Desktop. On Linux, run <code>docker compose stop</code> in the bot's folder. The bot starts again together with Docker.</dd>
+          <dt>How do I update the bot?</dt>
+          <dd>Delete the file <code>main.py</code> in the bot's folder and start the bot again. Your settings are kept.</dd>
+        </dl>
+      </div>
+    </details>
+    <details>
+      <summary>For advanced users</summary>
+      <div class="body">
+        <label class="check"><input type="checkbox" id="no-docker"> Run with Python instead of Docker</label>
         <div class="file"><b>.env</b><button type="button" class="ghost" data-copy="env-file">Copy</button></div>
         <pre id="env-file"></pre>
         <div class="file"><b>config.yml</b><button type="button" class="ghost" data-copy="config-file">Copy</button></div>
         <pre id="config-file"></pre>
       </div>
     </details>
-
-    <h3>If something does not work</h3>
-    <dl id="help">
-      <dt>The commands do not show up in Discord</dt>
-      <dd>Restart Discord. Still nothing? Invite the bot again with the button in step 1.</dd>
-      <dt>The log says Discord refused the token</dt>
-      <dd>Reset the token in the Developer Portal, paste the new one in step 1 and download the files again.</dd>
-      <dt>You do not have permission to control this bot</dt>
-      <dd>A music or admin role is set and you do not have it. Give yourself the role, or clear the role IDs in the web panel.</dd>
-      <dt>YouTube refuses a video without a login</dt>
-      <dd>Try another version of the song. For a permanent fix, add cookies as described in step 3.</dd>
-      <dt>Saving in the web panel fails (Docker on Linux)</dt>
-      <dd>The bot runs as user 1000. Give it access with <code>sudo chown -R 1000 config.yml assets</code>.</dd>
-    </dl>
   </section>
+
+  <div class="actions">
+    <button type="button" class="ghost" id="back">Back</button>
+    <button type="button" class="button" id="next">Next</button>
+  </div>
 </main>
-<footer class="wrap">Never share your <code>.env</code> file or put it on GitHub.</footer>
 <script src="schema.js"></script>
 <script src="app.js"></script>
 </body>

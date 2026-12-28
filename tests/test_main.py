@@ -217,12 +217,36 @@ def test_spotify_page():
     assert vm.parse_spotify_page('<html></html>') is None
 
 
+@pytest.mark.parametrize('page, link', [
+    ('<META HTTP-EQUIV="Refresh" CONTENT="0; URL=/a.mp3?x=1&amp;y=2">', 'http://x.example/a.mp3?x=1&y=2'),
+    ('<video></video><audio><source src="b.ogg"></audio>', 'http://x.example/b.ogg'),
+    ('<script>window.location.href = "https://y.example/c"</script>', 'https://y.example/c'),
+    ('<a href="/page">x</a><a class=k href="d.MP3?dl=1">y</a>', 'http://x.example/d.MP3?dl=1'),
+    ('<iframe src="//www.youtube.com/embed/dQw4w9WgXcQ"></iframe>', 'http://www.youtube.com/embed/dQw4w9WgXcQ'),
+    ('<meta http-equiv="refresh" content="30"><a href="/page">x</a>', None),
+])
+def test_link_in_page(page, link):
+    assert vm.find_link_in_html(page, 'http://x.example/') == link
+
+
+@pytest.mark.parametrize('part', ['<a ', '<a href="', '<meta http-equiv=refresh ', '<meta content="', '<script>window.location', '<!--', '<', '</a', '&'])
+def test_hostile_page_cannot_freeze_the_bot(part):
+    page = (part * vm.MAX_HTML_BYTES)[:vm.MAX_HTML_BYTES]
+    for text in (page, '<a href="' + '.mp3?' * (vm.MAX_HTML_BYTES // 5)):
+        started = time.monotonic()
+        vm.find_link_in_html(text, 'http://x.example/')
+        vm.parse_spotify_page(text)
+        assert time.monotonic() - started < 10
+
+
 # --- downloading --------------------------------------------------------------------------
 
 @pytest.fixture
 def server(tmp_path):
     files = {'/tone.mp3': ('audio/mpeg', open(tone(tmp_path / 'tone.mp3'), 'rb').read()),
              '/page': ('text/html', b'<audio controls src="tone.mp3"></audio>'),
+             '/feed': ('application/rss+xml', b'<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>' + b''.join(
+                 b'<item><title>' + name + b'</title><link>http://%s/' + name + b'</link></item>' for name in (b'gone.mp3', b'tone.mp3', b'tone.mp3?2')) + b'</channel></rss>'),
              '/list.m3u8': ('audio/mpeg', b'#EXTM3U\n#EXTINF:1,\nfile:///etc/passwd\n'),
              '/broken.mp3': ('audio/mpeg', b'\x01' * 5000)}
 
@@ -237,6 +261,8 @@ def server(tmp_path):
                 self.end_headers()
                 return
             kind, body = files.get(self.path, ('text/plain', None))
+            if self.path == '/feed':
+                body = body.replace(b'%s', self.headers['Host'].encode())
             self.send_response(200 if body else 404)
             self.send_header('Content-Type', kind)
             self.send_header('Content-Length', str(len(body or b'')))
@@ -277,6 +303,9 @@ def test_ytdlp_pipeline(config, server, monkeypatch):
     """Real yt-dlp call: title, progress, file and cleanup after an error."""
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     monkeypatch.setenv('no_proxy', '127.0.0.1')
+    refused, _ = asyncio.run(vm.Downloader(config, vm.CACHE_DIR)._run_ytdlp(server + '/tone.mp3', vm.Progress(None), 'none'))
+    assert refused is None  # yt-dlp does not open arbitrary addresses
+    monkeypatch.setattr(vm, 'YTDLP_EXTRACTORS', 'default')
 
     async def go():
         downloader, progress = vm.Downloader(config, vm.CACHE_DIR), vm.Progress(None)
@@ -287,6 +316,11 @@ def test_ytdlp_pipeline(config, server, monkeypatch):
         os.remove(track.file_path)
         track, error = await downloader._run_ytdlp(server + '/gone.mp3', progress, 'none')
         assert track is None and '404' in error
+        # Like a search whose best match is refused: play the next result, and only that one.
+        track, error = await downloader._run_ytdlp(server + '/feed', progress, 'none')
+        assert track, error
+        assert track.title == 'tone.mp3' and len(os.listdir(vm.CACHE_DIR)) == 1
+        os.remove(track.file_path)
         assert os.listdir(vm.CACHE_DIR) == []
     asyncio.run(go())
 
@@ -298,12 +332,12 @@ def test_works_without_cookies_and_falls_back(config, monkeypatch, tmp_path):
 
     async def fake(self, target, progress, attempt):
         calls.append((target, attempt))
-        if target.startswith('scsearch1:'):
+        if target.startswith(vm.SOUNDCLOUD_SEARCH):
             return vm.Track(title='found', url=''), ''
         return None, 'Sign in to confirm you are not a bot'
     monkeypatch.setattr(vm.Downloader, '_run_ytdlp', fake)
     assert fetch(config, 'some song').title == 'found'
-    assert calls == [('ytsearch1:some song', 'none'), ('ytsearch1:some song', 'alternative'), ('scsearch1:some song', 'none')]
+    assert calls == [('ytsearch3:some song', 'none'), ('ytsearch3:some song', 'alternative'), ('scsearch3:some song', 'none')]
     with pytest.raises(vm.UserError, match='without a login'):
         fetch(config, 'https://youtu.be/dQw4w9WgXcQ')
     (tmp_path / 'cookies').mkdir()
@@ -375,6 +409,11 @@ def test_cache_reuse_and_sweep(config, server):
         first = await downloader.fetch(server + '/tone.mp3', vm.Progress(None))
         assert (await downloader.fetch(server + '/tone.mp3', vm.Progress(None))).file_path == first.file_path
         os.utime(first.file_path, (0, 0))
+        orphan = os.path.join(vm.CACHE_DIR, 'from-before-a-restart.webm')
+        open(orphan, 'w').close()
+        os.utime(orphan, (0, 0))
+        downloader.sweep(set())
+        assert os.path.exists(first.file_path) and not os.path.exists(orphan)
         config.update({'cache_enabled': False})
         downloader.sweep({first.file_path})
         assert os.path.exists(first.file_path)
@@ -614,6 +653,20 @@ def test_no_password_generates_one(config):
     assert client.post('/api/auth', json={'password': auth.generated}).status_code == 200
 
 
+def test_plain_password_in_config_still_works(tmp_path):
+    path = tmp_path / 'config.yml'
+    path.write_text(f'webpanel_password: {PASSWORD}\n')
+    config = vm.ConfigManager(str(path))
+    client = TestClient(vm.create_webapp(config, None, vm.PanelAuth(config)))
+    assert client.post('/api/auth', json={'password': 'wrong'}).status_code == 403
+    assert client.post('/api/auth', json={'password': PASSWORD}).status_code == 200
+    config.update({'webpanel_password': PASSWORD})
+    stored = config.get('webpanel_password')
+    assert client.post('/api/auth', json={'password': stored}).status_code == 403  # the hash is not a password
+    config.update({'webpanel_password': stored})  # pasting config.yml back does not lock you out
+    assert client.post('/api/auth', json={'password': PASSWORD}).status_code == 200
+
+
 def test_login_rate_limit(panel):
     codes = [panel.post('/api/auth', json={'password': 'wrong'}).status_code for _ in range(6)]
     assert codes == [403] * 5 + [429]
@@ -626,7 +679,8 @@ def test_config_roundtrip_hides_password(panel, config):
     data['max_queue_length'] = 12
     assert panel.put('/api/config', json={'config': data}, headers=panel.auth_headers).status_code == 200
     saved = vm.ConfigManager(config.path)
-    assert saved.get('max_queue_length') == 12 and saved.get('webpanel_password') == PASSWORD
+    assert saved.get('max_queue_length') == 12 and vm.password_matches(PASSWORD, saved.get('webpanel_password'))
+    assert PASSWORD not in open(config.path, encoding='utf-8').read()
     # A new password ends existing sessions.
     panel.put('/api/config', json={'config': {'webpanel_password': 'something-else'}}, headers=panel.auth_headers)
     assert panel.get('/api/config', headers=panel.auth_headers).status_code == 401

@@ -249,19 +249,19 @@ window.CONFIG_SCHEMA = {
     "default": {
       "radio-1-be": {
         "name": "Radio 1 (BE)",
-        "url": "https://vrt.streamabc.net/vrt-radio1-mp3-128-9751183?sABC=680pp992%230%232n79pp6169poo236on9p7sp006p38q64%23&aw_0_1st.playerid=&amsparams=playerid:;skey:1745668498",
+        "url": "https://vrt.streamabc.net/vrt-radio1-mp3-128-9751183",
         "emoji": "1️⃣",
         "image": "radio1.png"
       },
       "radio2": {
         "name": "Radio 2 (BE)",
-        "url": "https://vrt.streamabc.net/vrt-radio2unwind-mp3-128-8992339?sABC=680pp8qp%230%232n79pp6169poo236on9p7sp006p38q64%23&aw_0_1st.playerid=&amsparams=playerid:;skey:1745668316",
+        "url": "https://vrt.streamabc.net/vrt-radio2unwind-mp3-128-8992339",
         "emoji": "2️⃣",
         "image": "radio2.png"
       },
       "stubru": {
         "name": "Studio Brussel (BE)",
-        "url": "https://vrt.streamabc.net/vrt-studiobrussel-mp3-128-4409118?sABC=680q1q82%230%232n79pp6169poo236on9p7sp006p38q64%23&aw_0_1st.playerid=&amsparams=playerid:;skey:1745689986",
+        "url": "https://vrt.streamabc.net/vrt-studiobrussel-mp3-128-4409118",
         "emoji": "🎸",
         "image": "studiobrussel.png"
       }
