@@ -23,7 +23,14 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libopus0
+      - name: Install FFmpeg and Opus
+        # A download server sometimes hangs, so stop waiting after a while and try again.
+        run: |
+          for attempt in 1 2 3; do
+            if sudo timeout 120 sh -c 'apt-get -o Acquire::http::Timeout=15 update &&
+              apt-get -o Acquire::http::Timeout=15 -o DPkg::Lock::Timeout=30 install -y --no-install-recommends ffmpeg libopus0'; then exit 0; fi
+          done
+          exit 1
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest
 
