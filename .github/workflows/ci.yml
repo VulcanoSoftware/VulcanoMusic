@@ -57,10 +57,10 @@ jobs:
             ffmpeg -version | head -1
             deno --version | head -1
             python -m yt_dlp --version
+            for file in index.html script.js style.css; do test -s "webpanel/$file"; done
             python -c "
           import davey, discord, main
           discord.opus.Encoder()
           assert main.FASTAPI_AVAILABLE
           main.ConfigManager()
-          for name in ("index.html", "script.js", "style.css"): open(f"{main.WEBPANEL_DIR}/{name}").close()
           "'
