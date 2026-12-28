@@ -113,6 +113,7 @@ searches. If that is not enough, cookies are the only fix:
 | `DISCORD_TOKEN is EMPTY` | Put your token in `.env` and start again |
 | Slash commands do not show up | Restart Discord; otherwise invite the bot again with the scope `applications.commands` |
 | `You do not have permission` | You do not have the music or admin role. Clear the role IDs in the web panel to let everyone in |
+| The bot says it is playing, but you hear nothing | Update the bot and rebuild it: older versions installed an encryption package that made it silent |
 | YouTube suddenly stops working | Restart the bot: it updates yt-dlp at startup |
 | YouTube refuses a video without a login | Try another version, or see [YouTube cookies](#youtube-cookies) |
 | Cannot open the web panel from another computer | Put `WEBPANEL_BIND=0.0.0.0` in `.env` and run `docker compose up -d` |
@@ -139,7 +140,7 @@ tests/                Tests
 ```
 
 ```bash
-pip install -r requirements.txt pytest httpx
+pip install -r requirements.txt pytest httpx cryptography
 python -m pytest
 ```
 
