@@ -1,0 +1,37 @@
+# VulcanoMusic — production docker-compose setup. Only .env with DISCORD_TOKEN is required.
+
+services:
+  vulcanomusic:
+    build: .
+    image: vulcanomusic:latest
+    container_name: vulcanomusic
+    restart: always
+    env_file:
+      - .env
+    ports:
+      # Only reachable from this computer by default. Put WEBPANEL_BIND=0.0.0.0
+      # in .env to open the panel to your network (see README > Security).
+      - "${WEBPANEL_BIND:-127.0.0.1}:${WEBPANEL_PORT:-8080}:8080"
+
+    volumes:
+      - ./config.yml:/app/config.yml
+      # Optional: put cookies.txt in this folder (see README > YouTube cookies).
+      - ./cookies:/app/cookies:ro
+      - ./assets:/app/assets
+      # Queue and temporary downloads, so the bot resumes after an update.
+      - vulcanomusic-data:/app/data
+
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  vulcanomusic-data:

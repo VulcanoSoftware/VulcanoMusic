@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VulcanoMusic Configuration</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="login-screen">
+  <div class="login-box">
+    <h2>🔐 VulcanoMusic</h2>
+    <p>Enter the password to manage the configuration.</p>
+    <input type="password" id="login-pass" placeholder="Password">
+    <button data-action="login">Log in</button>
+    <div class="login-error" id="login-error">Wrong password</div>
+  </div>
+</div>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      VulcanoMusic
+    </div>
+    <div class="header-actions">
+      <div class="mode-toggle" id="modeToggle">
+        <button class="mode-btn active" data-mode="beginner" data-action="mode">🌟 Beginner</button>
+        <button class="mode-btn" data-mode="advanced" data-action="mode">⚙️ Advanced</button>
+      </div>
+      <div class="status-badge">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Loading...</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div id="nowPlaying" class="hidden">
+  <div class="now-playing-inner">
+    <div class="now-playing-icon" id="nowPlayingIcon">🎵</div>
+    <div class="now-playing-info">
+      <div class="now-playing-title" id="nowPlayingTitle">—</div>
+      <div class="now-playing-meta" id="nowPlayingMeta">Not playing</div>
+    </div>
+    <div class="now-playing-status">
+      <span class="live-dot"></span>
+      <span id="nowPlayingStatus">🔴 Live</span>
+    </div>
+  </div>
+  <div id="queueSection" class="queue-section hidden">
+    <div class="queue-header" data-action="toggle-queue">
+      <span id="queueToggleIcon">▶</span>
+      <span id="queueTitle">Queue</span>
+      <span class="queue-count-badge" id="queueCountBadge">0</span>
+    </div>
+    <div id="queueFilter" class="queue-filter hidden"></div>
+    <div id="queueList" class="queue-list hidden"></div>
+  </div>
+</div>
+
+<div class="container">
+  <div id="loader" class="empty-state">
+    <div class="big-icon">⏳</div>
+    Loading configuration...
+  </div>
+
+  <div id="mainContent" class="hidden">
+    <!-- BEGINNER MODE -->
+    <div id="beginnerMode">
+      <div class="main-tabs" id="mainTabs">
+        <button class="main-tab active" data-tab="settings" data-action="main-tab">⚙️ Settings</button>
+        <button class="main-tab" data-tab="radio" data-action="main-tab">📻 Radio stations</button>
+        <button class="main-tab" data-tab="images" data-action="main-tab">🖼️ Images</button>
+      </div>
+
+      <!-- SETTINGS TAB -->
+      <div class="main-tab-content active" id="tab-settings">
+        <div class="sub-tabs" id="categoryTabs"></div>
+        <div id="categoryContent"></div>
+      </div>
+
+      <!-- RADIO STATIONS TAB -->
+      <div class="main-tab-content" id="tab-radio">
+        <div class="section-header">
+          <span class="section-title">📻 Radio stations</span>
+          <button class="btn btn-success" data-action="new-station">➕ New station</button>
+        </div>
+        <div class="info-box">
+          <strong>📡 Managing radio stations</strong><br>
+          Add radio stations here to show them in the bot's <code>/radio</code> command.
+          Every station has an <strong>ID</strong> (unique code), a <strong>name</strong> (shown in Discord),
+          a <strong>stream URL</strong> (the direct audio stream), an <strong>emoji</strong> (icon),
+          and optionally an <strong>image</strong> from the image library.
+          Changes are saved right away and show up in the bot immediately.
+        </div>
+        <div id="stationList"><div class="empty-state"><div class="big-icon">📻</div>No radio stations found.<br>Click "New station" to add one.</div></div>
+      </div>
+
+      <!-- IMAGES TAB -->
+      <div class="main-tab-content" id="tab-images">
+        <div class="section-header">
+          <span class="section-title">🖼️ Images</span>
+          <span class="badge" id="imageCount">0 files</span>
+        </div>
+        <div class="info-box">
+          <strong>📸 Images for radio stations</strong><br>
+          Upload images here to use with your radio stations (PNG, JPG, GIF, WEBP).
+          They are stored in the <code>assets/</code> folder and can be used
+          as the icon of a station in the <code>/radio</code> command.
+        </div>
+        <div class="upload-zone" id="uploadZone" data-action="pick-files">
+          <div style="font-size:36px">📤</div>
+          <p><strong>Click here</strong> or drag an image into this box to upload it</p>
+          <p style="font-size:11px">Supported: PNG, JPG, GIF, WEBP</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none" multiple>
+        <div id="imageGallery"><div class="empty-state"><div class="big-icon">🖼️</div>No images found.</div></div>
+      </div>
+    </div>
+
+    <!-- ADVANCED MODE -->
+    <div id="advancedMode" class="hidden">
+      <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="font-size:14px"><strong>📝 YAML Editor</strong> — All settings as raw YAML</span>
+        <span class="badge badge-advanced">Advanced</span>
+      </div>
+      <div class="info-box">
+        ⚠️ <strong>For advanced users</strong> — invalid values are refused.
+        Back up <code>config.yml</code> before making big changes.
+      </div>
+      <textarea class="yaml-editor" id="yamlEditor" spellcheck="false"></textarea>
+      <div style="margin-top:6px;font-size:12px;color:var(--text2)">
+        💡 Tip: Use Beginner mode for safe settings, or edit radio stations in the Radio stations tab.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="save-bar" id="saveBar">
+  <button class="btn btn-outline" data-action="reload-config">🔄 Reload</button>
+  <button class="btn btn-primary" id="saveBtn" data-action="save-config">💾 Save</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- STATION MODAL -->
+<div class="modal-overlay" id="stationModal">
+  <div class="modal-box">
+    <h3 id="stationModalTitle">➕ New radio station</h3>
+    <label>Station ID (unique code)</label>
+    <input type="text" id="stationId" placeholder="E.g. radio1, stubru, qmusic">
+    <div class="modal-desc">A unique code without spaces. Used as the internal key in config.yml.</div>
+
+    <label>Station name (shown in Discord)</label>
+    <input type="text" id="stationName" placeholder="E.g. Radio 1, Studio Brussel, Q-music">
+    <div class="modal-desc">The name users see in the /radio menu. Max. 80 characters.</div>
+
+    <label>Stream URL</label>
+    <input type="text" id="stationUrl" placeholder="https://example.com/stream.mp3">
+    <div class="modal-desc">The direct URL of the audio stream. Usually ends in .mp3, .m3u8 or /stream.</div>
+
+    <label>Emoji (icon in Discord)</label>
+    <input type="text" id="stationEmoji" placeholder="🎵" maxlength="64" style="width:80px">
+    <div class="modal-desc">An emoji shown next to the station name in Discord. E.g. 🎵, 📻, 1️⃣, 🎸.</div>
+
+    <label>Image (optional, from the image library)</label>
+    <div class="modal-desc">Choose an image to show as the icon of the station.</div>
+    <div class="modal-image-select" id="modalImageSelect">
+      <div class="modal-image-option selected" data-action="no-image">
+        <div class="no-img">❌</div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-outline" data-action="close-station">Cancel</button>
+      <button class="btn btn-success" id="saveStationBtn" data-action="save-station">💾 Save</button>
+    </div>
+  </div>
+</div>
+
+
+<script src="/script.js"></script>
+</body>
+</html>

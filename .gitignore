@@ -1,0 +1,40 @@
+# Secrets
+.env
+.env.*
+*.env
+!.env.example
+*cookies*.txt
+cookies/*
+!cookies/.gitkeep
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+
+# Runtime directories
+data/
+logs/
+
+# Log files
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Virtual environments
+venv/
+.venv/
+# Runtime generated files
+/state.json
+.pytest_cache/
+.ruff_cache/

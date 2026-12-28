@@ -1,0 +1,50 @@
+presence_name: VulcanoCraft
+presence_type: listening
+presence_stream_url: null
+# Discord role IDs that may control the bot. '0' = no role; with both at '0', everyone may.
+control_role_id: '0'
+admin_role_id: '0'
+cookiefile_path: cookies.txt
+auto_leave_enabled: true
+auto_leave_timeout_seconds: 300
+auto_leave_only_when_idle: false
+auto_leave_only_when_empty: true
+default_volume_percent: 35
+max_queue_length: 50
+enable_role_check: true
+enable_lofi_command: true
+enable_ling_command: true
+enable_radio_commands: true
+enable_cookies_fallback: true
+enable_browser_cookies_fallback: false
+cache_enabled: false
+cache_max_storage_gb: 10
+max_download_mb: 300
+block_local_ips: true
+play_rate_limit_per_second: 2
+lofi_url: http://usa9.fastcast4u.com/proxy/jamz?mp=/1
+linganguli_url: https://vulcanoimage.pages.dev/linganguliguliguliracha.mp3
+webpanel_enabled: true
+webpanel_port: 8080
+# Better not here: put WEBPANEL_PASSWORD in .env
+webpanel_password: ''
+radio_stations:
+  radio-1-be:
+    name: Radio 1 (BE)
+    url: https://vrt.streamabc.net/vrt-radio1-mp3-128-9751183?sABC=680pp992%230%232n79pp6169poo236on9p7sp006p38q64%23&aw_0_1st.playerid=&amsparams=playerid:;skey:1745668498
+    emoji: 1️⃣
+    image: radio1.png
+  radio2:
+    name: Radio 2 (BE)
+    url: https://vrt.streamabc.net/vrt-radio2unwind-mp3-128-8992339?sABC=680pp8qp%230%232n79pp6169poo236on9p7sp006p38q64%23&aw_0_1st.playerid=&amsparams=playerid:;skey:1745668316
+    emoji: 2️⃣
+    image: radio2.png
+  stubru:
+    name: Studio Brussel (BE)
+    url: https://vrt.streamabc.net/vrt-studiobrussel-mp3-128-4409118?sABC=680q1q82%230%232n79pp6169poo236on9p7sp006p38q64%23&aw_0_1st.playerid=&amsparams=playerid:;skey:1745689986
+    emoji: 🎸
+    image: studiobrussel.png
+cleanup_interval_hours: 1
+restart_hour: 3
+message_delete_seconds: 5
+bot_rate_limit_sleep: 0.5
