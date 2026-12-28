@@ -1,0 +1,65 @@
+name: Tests
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Tests on Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libopus0
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest
+
+  files:
+    name: Package versions and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install uv
+      - name: requirements.txt matches requirements.in
+        run: |
+          bash tools/lock.sh
+          git diff --exit-code || { echo "::error::Run tools/lock.sh and commit the result."; exit 1; }
+      - run: node --check script.js && node --check docs/app.js
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: cp .env.example .env
+      - run: docker compose build
+      - name: Everything the bot needs is in the image
+        run: |
+          docker run --rm vulcanomusic:latest sh -ec '
+            ffmpeg -version | head -1
+            deno --version | head -1
+            python -m yt_dlp --version
+            python -c "
+          import davey, discord, main
+          discord.opus.Encoder()
+          assert main.FASTAPI_AVAILABLE
+          main.ConfigManager()
+          "'

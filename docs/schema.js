@@ -133,6 +133,14 @@ window.CONFIG_SCHEMA = {
     "description": "Turns the /radio command on or off.",
     "beginner": true
   },
+  "radio_image": {
+    "default": null,
+    "type": "image",
+    "category": "features",
+    "label": "Radio menu image",
+    "description": "Optional picture above the /radio menu: a web address, or the name of an uploaded image.",
+    "beginner": true
+  },
   "lofi_url": {
     "default": "http://usa9.fastcast4u.com/proxy/jamz?mp=/1",
     "type": "url",
@@ -251,19 +259,19 @@ window.CONFIG_SCHEMA = {
         "name": "Radio 1 (BE)",
         "url": "https://vrt.streamabc.net/vrt-radio1-mp3-128-9751183",
         "emoji": "1️⃣",
-        "image": "radio1.png"
+        "image": null
       },
       "radio2": {
         "name": "Radio 2 (BE)",
         "url": "https://vrt.streamabc.net/vrt-radio2unwind-mp3-128-8992339",
         "emoji": "2️⃣",
-        "image": "radio2.png"
+        "image": null
       },
       "stubru": {
         "name": "Studio Brussel (BE)",
         "url": "https://vrt.streamabc.net/vrt-studiobrussel-mp3-128-4409118",
         "emoji": "🎸",
-        "image": "studiobrussel.png"
+        "image": null
       }
     },
     "type": "stations",

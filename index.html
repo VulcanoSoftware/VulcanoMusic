@@ -164,8 +164,11 @@
     <input type="text" id="stationEmoji" placeholder="🎵" maxlength="64" style="width:80px">
     <div class="modal-desc">An emoji shown next to the station name in Discord. E.g. 🎵, 📻, 1️⃣, 🎸.</div>
 
-    <label>Image (optional, from the image library)</label>
-    <div class="modal-desc">Choose an image to show as the icon of the station.</div>
+    <label for="stationImageUrl">Logo (optional)</label>
+    <input type="text" id="stationImageUrl" placeholder="https://example.com/logo.png">
+    <div class="modal-desc">Paste the address of an image, upload one, or choose an image you uploaded before.</div>
+    <button class="btn btn-outline btn-sm" data-action="pick-logo">📤 Upload a logo</button>
+    <input type="file" id="logoInput" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none">
     <div class="modal-image-select" id="modalImageSelect">
       <div class="modal-image-option selected" data-action="no-image">
         <div class="no-img">❌</div>

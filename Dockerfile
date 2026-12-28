@@ -29,7 +29,7 @@ COPY requirements.txt ./
 RUN pip install -r requirements.txt
 
 # The code belongs to root, so the bot cannot change it; config, assets and data it can.
-COPY main.py index.html style.css script.js ./
+COPY main.py VERSION index.html style.css script.js ./
 COPY --chown=vulcano:vulcano config.yml ./
 COPY --chown=vulcano:vulcano assets/ ./assets/
 

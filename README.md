@@ -54,7 +54,7 @@ python3 -m venv .venv
 - `/queue`, `/skip`, `/pause`, `/resume`, `/stop`, `/leave`
 - `/loop` — repeat the track or the queue
 - `/volume [0-100]` — show or change the volume
-- `/radio` — choose a radio station
+- `/radio` — choose a radio station (see [Logos](#logos))
 - `/lofi` — lofi stream
 - `/demo` — test the sound quality
 - `/linganguliguliguliracha` — you know the one
@@ -68,6 +68,12 @@ tries SoundCloud.
 
 By default everyone in your server can. To limit that, choose a music role and an admin role in the web
 panel under **Roles**, or put the role IDs in `config.yml`.
+
+## Logos
+
+No station logos are included, because they belong to the radio stations. Add your own in the config generator
+or in the web panel under **Radio stations**: paste the address of an image, or upload one. The setting
+**Radio menu image** does the same for the picture above the `/radio` menu. Only use images you may use.
 
 ## Settings
 
@@ -136,13 +142,18 @@ main.py               Bot + web panel
 index.html, script.js, style.css   Web panel
 docs/                 Config generator (GitHub Pages)
 tools/build_schema.py Updates docs/schema.js after changing a setting
+tools/lock.sh         Updates the exact package versions after changing requirements.in
+VERSION               Version number; a new number on main becomes a release
 tests/                Tests
 ```
 
 ```bash
-pip install -r requirements.txt pytest httpx cryptography
+pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+Every pull request runs the tests and builds the Docker image. When `VERSION` holds a new number on `main`,
+GitHub tests it once more and publishes the release that the config generator installs.
 
 To publish the config generator: **Settings > Pages > Deploy from a branch**, branch `main`, folder `/docs`.
 
@@ -150,3 +161,7 @@ To publish the config generator: **Settings > Pages > Deploy from a branch**, br
 
 Content from YouTube, SoundCloud and Spotify remains protected by copyright. This bot only downloads for
 personal use; you are responsible for following the terms of each service.
+
+## License
+
+[MIT](LICENSE). This covers the code, not the music, streams or logos you use with it.

@@ -122,6 +122,9 @@ CONFIG_SCHEMA = {
     'enable_radio_commands': {
         'default': True, 'type': 'bool', 'category': 'features', 'label': '/radio',
         'description': 'Turns the /radio command on or off.'},
+    'radio_image': {
+        'default': None, 'type': 'image', 'category': 'features', 'label': 'Radio menu image',
+        'description': 'Optional picture above the /radio menu: a web address, or the name of an uploaded image.'},
     'lofi_url': {
         'default': 'http://usa9.fastcast4u.com/proxy/jamz?mp=/1', 'type': 'url', 'category': 'features', 'label': 'Lofi stream URL',
         'description': 'The internet radio stream for /lofi.'},
@@ -191,6 +194,18 @@ def is_http_url(value) -> bool:
         return False
 
 
+def validate_image(value) -> Optional[str]:
+    """An image is a web address, which Discord loads itself, or the name of a file in assets/."""
+    if value in (None, ''):
+        return None
+    text = str(value).strip()
+    if is_http_url(text) and len(text) <= 2048:
+        return text
+    if re.search(r'[\\/:\x00]', text) or not text.lower().endswith(IMAGE_EXTENSIONS):
+        raise ValueError('must be an http(s) address or the name of an uploaded image')
+    return text
+
+
 def _validate_stations(value) -> dict:
     if value is None:
         return {}
@@ -203,9 +218,10 @@ def _validate_stations(value) -> dict:
             raise ValueError(f"has an invalid station ID '{sid}' (only letters, digits, - and _)")
         if not isinstance(station, dict) or not is_http_url(station.get('url')):
             raise ValueError(f"station '{sid}' has no valid http(s) URL")
-        image = station.get('image') or None
-        if image and (image != os.path.basename(str(image)) or not str(image).lower().endswith(IMAGE_EXTENSIONS)):
-            raise ValueError(f"station '{sid}' has an invalid image")
+        try:
+            image = validate_image(station.get('image'))
+        except ValueError as e:
+            raise ValueError(f"station '{sid}': the image {e}") from None
         clean[sid] = {
             'name': str(station.get('name') or sid)[:80],
             'url': station['url'],
@@ -252,6 +268,8 @@ def validate_setting(key: str, value):
         if not is_http_url(value):
             raise ValueError('must be an http(s) URL')
         return value
+    if kind == 'image':
+        return validate_image(value)
     if kind == 'stations':
         return _validate_stations(value)
 
@@ -523,7 +541,7 @@ class Track:
     requester_id: Optional[int] = None
     is_stream: bool = False
     repeat: bool = False           # repeat forever (/linganguliguliguliracha)
-    image: Optional[str] = None    # file name in assets/
+    image: Optional[str] = None    # web address or file name in assets/
 
     @classmethod
     def from_dict(cls, data: dict) -> 'Track':
@@ -1490,9 +1508,8 @@ class MusicBot(commands.Cog):
         else:
             embed.add_field(name='Duration', value=format_duration(track.duration))
         embed.add_field(name='Requested by', value=requester)
-        file = asset_file(track.image)
-        if file:
-            embed.set_thumbnail(url=f'attachment://{file.filename}')
+        url, file = resolve_image(track.image)
+        embed.set_thumbnail(url=url)
         return embed, file
 
     async def _announce(self, p: GuildPlayer):
@@ -1502,9 +1519,16 @@ class MusicBot(commands.Cog):
             return
         embed, file = self.build_embed(p)
         extra = {'file': file} if file else {}
+        view = MusicControlView(self, p.current.is_stream, p.loop_mode)
         try:
             # A regular channel message: an interaction response cannot be edited after 15 minutes.
-            p.now_message = await channel.send(embed=embed, view=MusicControlView(self, p.current.is_stream, p.loop_mode), **extra)
+            try:
+                p.now_message = await channel.send(embed=embed, view=view, **extra)
+            except discord.HTTPException as e:
+                if e.status != 400 or not embed.thumbnail.url:
+                    raise
+                log.warning('Discord refused the image %s; showing the message without it', p.current.image)
+                p.now_message = await channel.send(embed=embed.set_thumbnail(url=None), view=view)
         except discord.HTTPException as e:
             log.warning('Could not post "Now playing" in channel %s: %s', p.text_channel_id, e)
 
@@ -1808,12 +1832,17 @@ class MusicBot(commands.Cog):
             title='📻 Radio stations', description='Click a button to listen to a radio station:', color=discord.Color.blue())
         if len(stations) > MAX_STATION_BUTTONS:
             embed.set_footer(text=f'Only the first {MAX_STATION_BUTTONS} of {len(stations)} stations are shown.')
-        file = asset_file('radio.png')
+        url, file = resolve_image(self.config.get('radio_image'))
         extra = {'file': file} if file else {}
-        if file:
-            embed.set_image(url=f'attachment://{file.filename}')
+        embed.set_image(url=url)
         try:
-            await interaction.response.send_message(embed=embed, view=RadioStationView(self, stations), **extra)
+            try:
+                await interaction.response.send_message(embed=embed, view=RadioStationView(self, stations), **extra)
+            except discord.HTTPException as e:
+                if e.status != 400 or not url:
+                    raise
+                log.warning('Discord refused the radio menu image; showing the menu without it')
+                await interaction.response.send_message(embed=embed.set_image(url=None), view=RadioStationView(self, stations))
         except discord.HTTPException as e:
             log.error('Radio menu refused by Discord (invalid emoji?): %s', e)
             await self.reply(interaction, '❌ The radio menu could not be shown. Check the emoji of the stations.', ephemeral=True)
@@ -1827,6 +1856,14 @@ def asset_file(name: Optional[str]) -> Optional[discord.File]:
         return None
     # Discord only accepts simple names in attachment://.
     return discord.File(path, filename='image' + os.path.splitext(name)[1].lower())
+
+
+def resolve_image(image: Optional[str]) -> tuple:
+    """Return (address for the embed, file to send along). Both None without a usable image."""
+    if is_http_url(image):
+        return image, None
+    file = asset_file(image)
+    return (f'attachment://{file.filename}', file) if file else (None, None)
 
 
 class AuthorizedView(discord.ui.View):
@@ -2070,7 +2107,7 @@ SESSION_SECONDS = 24 * 3600
 LOGIN_ATTEMPTS_PER_MINUTE = 5
 IMAGE_FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'GIF': '.gif', 'WEBP': '.webp'}
 SECURITY_HEADERS = {
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; "
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http:; "
                                "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -2437,6 +2474,8 @@ def start_webpanel(config: ConfigManager, bot: VulcanoBot):
 
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)-7s %(name)s: %(message)s')
+    with contextlib.suppress(OSError), open(os.path.join(PROJECT_DIR, 'VERSION'), encoding='utf-8') as f:
+        log.info('VulcanoMusic %s', f.read().strip())
     # Take secrets out of the environment, so ffmpeg, yt-dlp and pip do not inherit them.
     original_env = dict(os.environ)
     token = os.environ.pop('DISCORD_TOKEN', '').strip()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Set up your own VulcanoMusic Discord music bot in a few minutes. No technical knowledge needed.">
 <title>VulcanoMusic setup</title>
@@ -80,9 +80,9 @@
         <p>You can also change these later in the bot's control panel, except the API keys.</p>
         <div id="settings"></div>
         <details>
-          <summary>Radio stations</summary>
+          <summary>Radio stations and logos</summary>
           <div class="body">
-            <p>Stations for the <code>/radio</code> command. Use the direct address of the audio stream.</p>
+            <p>Stations for the <code>/radio</code> command. Use the direct address of the audio stream. A logo is optional: paste the address of an image, or upload one.</p>
             <div id="stations"></div>
             <button type="button" class="ghost" id="add-station">Add station</button>
           </div>

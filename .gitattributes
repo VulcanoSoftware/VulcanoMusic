@@ -1,0 +1,8 @@
+# Not needed to run the bot, so left out of the release download.
+/.github export-ignore
+/docs export-ignore
+/tests export-ignore
+/tools export-ignore
+/.gitattributes export-ignore
+/requirements*.in export-ignore
+/requirements-dev.txt export-ignore

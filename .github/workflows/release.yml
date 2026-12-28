@@ -1,0 +1,38 @@
+# Publishes a release when the number in VERSION is new. To release: change VERSION on main.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish if this version is new
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.2.3"; exit 1; }
+          if gh api "repos/$GH_REPO/releases/tags/v$version" --silent 2>/dev/null; then
+            echo "v$version is already released."
+            exit 0
+          fi
+          git archive --format=tar.gz --prefix=vulcanomusic/ -o vulcanomusic.tar.gz HEAD
+          gh release create "v$version" vulcanomusic.tar.gz --target "$GITHUB_SHA" --title "VulcanoMusic $version" --generate-notes

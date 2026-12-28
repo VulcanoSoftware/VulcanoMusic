@@ -21,6 +21,7 @@ const ONLY_IF = {
   auto_leave_only_when_empty: () => config.auto_leave_enabled,
   lofi_url: () => config.enable_lofi_command,
   linganguli_url: () => config.enable_ling_command,
+  radio_image: () => config.enable_radio_commands,
   cache_max_storage_gb: () => config.cache_enabled,
   webpanel_port: () => config.webpanel_enabled,
 };
@@ -41,6 +42,10 @@ function el(tag, props = {}, ...children) {
 // === Validation (the bot checks everything again when it starts) ===
 const isUrl = value => { try { return !/\s/.test(value) && ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
 
+// An image is a web address, or the name of a file that was uploaded here.
+const isImage = value => isUrl(value) || Object.hasOwn(uploads, value);
+const IMAGE_HELP = 'Paste an address that starts with http:// or https://, or choose Upload.';
+
 function parseSetting(info, raw) {
   if (info.type === 'bool') return { value: raw };
   const text = raw.trim();
@@ -53,6 +58,7 @@ function parseSetting(info, raw) {
   }
   if (info.type === 'role') return /^\d{0,20}$/.test(text) ? { value: text || '0' } : { error: 'Enter the numeric role ID.' };
   if (info.type === 'url') return !text ? { value: null } : isUrl(text) ? { value: text } : { error: 'Enter an address that starts with http:// or https://.' };
+  if (info.type === 'image') return !text ? { value: null } : isImage(text) ? { value: text } : { error: IMAGE_HELP };
   if (info.type === 'cookiefile') return /^[\w.-]+\.txt$/.test(text) ? { value: text } : { error: 'Enter the name of a .txt file.' };
   if (text.length > (info.max_length ?? 128)) return { error: 'This text is too long.' };
   return { value: text };
@@ -62,6 +68,58 @@ function setError(key, input, message, text) {
   if (text) errors[key] = text; else delete errors[key];
   input.setAttribute('aria-invalid', String(Boolean(text)));
   if (message) { message.textContent = text || ''; message.classList.add('error'); }
+}
+
+// === Images ===
+const uploads = {}; // {file name: bytes}; they go into the download, not to a server
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+// Look at the content: the file extension is not always right.
+function imageExtension(bytes) {
+  const text = String.fromCharCode(...bytes.slice(0, 12));
+  if (text.startsWith('\x89PNG\r\n')) return '.png';
+  if (text.startsWith('\xff\xd8\xff')) return '.jpg';
+  if (/^GIF8[79]a/.test(text)) return '.gif';
+  if (/^RIFF[^]{4}WEBP/.test(text)) return '.webp';
+  return null;
+}
+
+function storeUpload(name, bytes) {
+  const extension = imageExtension(bytes);
+  if (!extension) throw new Error('This is not a PNG, JPG, GIF or WEBP image.');
+  if (bytes.length > MAX_IMAGE_BYTES) throw new Error('This image is larger than 8 MB. Choose a smaller one.');
+  const base = name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'image';
+  let stored = base + extension;
+  for (let n = 2; Object.hasOwn(uploads, stored); n++) stored = `${base}_${n}${extension}`;
+  uploads[stored] = bytes;
+  return stored;
+}
+
+// Turns a text field into an image picker: type an address, or upload a file.
+function imagePicker(input) {
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true });
+  const upload = el('button', { type: 'button', className: 'ghost', textContent: 'Upload' });
+  const preview = el('img', { alt: '', hidden: true }), problem = el('p', { className: 'msg error' });
+  problem.setAttribute('role', 'status');
+  const refresh = () => {
+    URL.revokeObjectURL(preview.src);
+    const bytes = Object.hasOwn(uploads, input.value.trim()) ? uploads[input.value.trim()] : null;
+    preview.hidden = !bytes;
+    // Only uploads get a preview: loading a web address would contact that website.
+    if (bytes) preview.src = URL.createObjectURL(new Blob([bytes])); else preview.removeAttribute('src');
+    problem.textContent = '';
+  };
+  input.addEventListener('input', refresh);
+  upload.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    if (!file.files[0]) return;
+    try {
+      input.value = storeUpload(file.files[0].name, new Uint8Array(await file.files[0].arrayBuffer()));
+      input.dispatchEvent(new Event('input'));
+    } catch (error) { problem.textContent = error.message; }
+    file.value = '';
+  });
+  return el('div', { className: 'image' }, el('div', { className: 'row' }, preview, input, upload), file, problem);
 }
 
 // === Settings, built from the bot's own schema ===
@@ -103,20 +161,23 @@ function settingRow(key, info) {
     update();
   });
   return el('div', { className: 'setting pair', id: 'row-' + key },
-    el('label', { htmlFor: input.id }, label, el('span', { textContent: info.description })), input, message);
+    el('label', { htmlFor: input.id }, label, el('span', { textContent: info.type === 'image' ? 'Optional picture above the /radio menu. Paste its address or upload it.' : info.description })),
+    info.type === 'image' ? imagePicker(input) : input, message);
 }
 
 // === Radio stations ===
-function addStation(station = { emoji: '🎵', name: '', url: '' }, id = null) {
-  const field = (key, label, type) => {
-    const input = el('input', { type, value: station[key], className: key, placeholder: label, autocomplete: 'off' });
+function addStation(station = { emoji: '🎵', name: '', url: '', image: '' }, id = null) {
+  const field = (name, label, type) => {
+    const key = name === 'logo' ? 'image' : name;
+    const input = el('input', { type, value: station[key] ?? '', className: name, placeholder: label, autocomplete: 'off' });
     input.setAttribute('aria-label', label);
     input.addEventListener('input', update);
     return input;
   };
   const remove = el('button', { type: 'button', className: 'ghost', textContent: 'Remove' });
-  const row = el('div', { className: 'station' }, field('emoji', 'Emoji', 'text'), field('name', 'Name', 'text'), field('url', 'Stream address', 'url'), remove);
-  row.station = { id, image: station.image || null };
+  const row = el('div', { className: 'station' }, field('emoji', 'Emoji', 'text'), field('name', 'Name', 'text'), field('url', 'Stream address', 'url'), remove,
+    imagePicker(field('logo', 'Logo: address of an image (optional)', 'text')));
+  row.stationId = id;
   remove.addEventListener('click', () => { row.remove(); update(); });
   $('stations').append(row);
   return row;
@@ -126,15 +187,17 @@ function readStations() {
   const stations = {};
   delete errors.stations;
   for (const row of $('stations').children) {
-    const [emoji, name, url] = ['emoji', 'name', 'url'].map(c => row.querySelector('.' + c).value.trim());
-    const valid = !name && !url || isUrl(url);
+    const [emoji, name, url, logo] = ['emoji', 'name', 'url', 'logo'].map(c => row.querySelector('.' + c).value.trim());
+    const valid = !name && !url && !logo || isUrl(url), logoValid = !logo || isImage(logo);
     row.querySelector('.url').setAttribute('aria-invalid', String(!valid));
+    row.querySelector('.logo').setAttribute('aria-invalid', String(!logoValid));
+    if (!logoValid) { errors.stations = `The logo of radio station "${name || 'without a name'}" is not right. ${IMAGE_HELP}`; continue; }
     if (!valid) { errors.stations = `Radio station "${name || 'without a name'}" needs a stream address that starts with http:// or https://.`; continue; }
     if (!url) continue;
-    const base = row.station.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'station';
+    const base = row.stationId || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'station';
     let id = base;
     for (let n = 2; Object.hasOwn(stations, id); n++) id = `${base}-${n}`;
-    stations[id] = { name: (name || id).slice(0, 80), url, emoji: emoji || '🎵', image: row.station.image };
+    stations[id] = { name: (name || id).slice(0, 80), url, emoji: emoji || '🎵', image: logo || null };
   }
   return stations;
 }
@@ -170,6 +233,8 @@ function buildConfig() {
   return '# Made with the VulcanoMusic config generator.\n' + toYaml(data);
 }
 
+// The latest tested release. The code on the main branch is only used by copies of this project without releases.
+const RELEASE = `https://github.com/${REPO}/releases/latest/download/vulcanomusic.tar.gz`;
 const ARCHIVE = `https://github.com/${REPO}/archive/HEAD.tar.gz`;
 
 // The start file checks Docker, downloads the bot, starts it and says in plain words how it went.
@@ -195,7 +260,7 @@ goto docker
 :files
 if exist "main.py" goto start
 echo Downloading the bot...
-curl.exe -fL -o bot.tar.gz ${ARCHIVE}
+curl.exe -fL -o bot.tar.gz ${RELEASE} || curl.exe -fL -o bot.tar.gz ${ARCHIVE}
 if errorlevel 1 goto nodownload
 tar.exe -xzf bot.tar.gz --strip-components=1 --exclude=*/config.yml
 if errorlevel 1 goto nodownload
@@ -278,7 +343,7 @@ fi
 
 if [ ! -f main.py ]; then
   echo "Downloading the bot..."
-  if ! curl -fL -o bot.tar.gz ${ARCHIVE} || ! tar -xzf bot.tar.gz --strip-components=1 --exclude='*/config.yml'; then
+  if ! { curl -fL -o bot.tar.gz ${RELEASE} || curl -fL -o bot.tar.gz ${ARCHIVE}; } || ! tar -xzf bot.tar.gz --strip-components=1 --exclude='*/config.yml'; then
     rm -f main.py bot.tar.gz
     echo "The download failed. Check your internet connection and try again."
     exit 1
@@ -319,6 +384,9 @@ exit 1
 function buildFiles() {
   const files = { '.env': buildEnv(), 'config.yml': buildConfig() };
   if (usesDocker()) files[system() === 'windows' ? 'start.bat' : 'start.sh'] = system() === 'windows' ? startWindows() : startUnix();
+  // Only the uploads that are still chosen somewhere.
+  const used = [config.radio_image, ...Object.values(readStations()).map(station => station.image)];
+  for (const name of Object.keys(uploads)) if (used.includes(name)) files[`assets/${name}`] = uploads[name];
   // One folder, so nothing ends up loose between other downloads.
   return Object.fromEntries(Object.entries(files).map(([name, text]) => [`vulcanomusic/${name}`, text]));
 }
@@ -346,7 +414,7 @@ function makeZip(files) {
   };
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {
-    const nameBytes = encoder.encode(name), data = encoder.encode(text);
+    const nameBytes = encoder.encode(name), data = typeof text === 'string' ? encoder.encode(text) : text;
     const shared = [[2, 20], [2, 0x800], [2, 0], [2, time], [2, date], [4, crc32(data)], [4, data.length], [4, data.length], [2, nameBytes.length], [2, 0]];
     const local = pack([[4, 0x04034b50], ...shared]);
     directory.push(pack([[4, 0x02014b50], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]), nameBytes);
@@ -395,8 +463,8 @@ function renderGuide() {
     ];
   } else {
     const fetchBot = os === 'windows'
-      ? `curl.exe -fL -o bot.tar.gz ${ARCHIVE}\ntar.exe -xzf bot.tar.gz --strip-components=1 --exclude=*/config.yml`
-      : `curl -fL ${ARCHIVE} | tar -xz --strip-components=1 --exclude='*/config.yml'`;
+      ? `curl.exe -fL -o bot.tar.gz ${RELEASE}\ntar.exe -xzf bot.tar.gz --strip-components=1 --exclude=*/config.yml`
+      : `(curl -fL ${RELEASE} || curl -fL ${ARCHIVE}) | tar -xz --strip-components=1 --exclude='*/config.yml'`;
     const tools = {
       windows: ['Open PowerShell and install what the bot needs. Then close PowerShell:', command('winget install Python.Python.3.12\nwinget install Gyan.FFmpeg\nwinget install DenoLand.Deno')],
       mac: ['Install what the bot needs with ', link('https://brew.sh', 'Homebrew'), ':', command('brew install python@3.12 ffmpeg deno')],
