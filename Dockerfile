@@ -3,7 +3,7 @@
 # Deno is the JavaScript runtime yt-dlp uses to solve YouTube challenges.
 FROM denoland/deno:bin-2.9.0 AS deno
 
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
