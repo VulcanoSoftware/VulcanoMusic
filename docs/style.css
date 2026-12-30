@@ -84,6 +84,14 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 .choices input{margin:0 8px 0 0;accent-color:var(--strong)}
 .choices span{display:block;font-size:14px;color:var(--muted);margin-top:4px}
 
+/* Loading an existing bot */
+#import{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;margin:6px 0 20px}
+#import .body{padding-bottom:16px}
+.drop{display:flex;flex-wrap:wrap;gap:10px;border:2px dashed var(--line);border-radius:12px;padding:18px}
+.dragging #import,.dragging .drop{border-color:var(--strong)}
+.dragging::after{content:"Drop your bot's folder or files here";position:fixed;inset:12px;z-index:9;display:grid;place-items:center;border:3px dashed var(--strong);border-radius:18px;background:#100d0ee6;font-size:24px;font-weight:700;pointer-events:none}
+#import-result .button{margin-top:4px}
+
 /* Settings */
 details{border-top:1px solid var(--line)}
 details:last-of-type{border-bottom:1px solid var(--line)}

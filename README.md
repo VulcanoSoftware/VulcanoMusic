@@ -25,6 +25,9 @@ A Discord music bot that you run yourself, with a web panel to manage it.
 Open the **[VulcanoMusic setup page](https://vulcanosoftware.github.io/VulcanoMusic/)**. It guides you through
 four steps and gives you a download with your settings and a start file. No technical knowledge needed.
 
+Already have a bot? Choose **I already have a VulcanoMusic bot** in the first step to load your `config.yml`, `.env`
+and images, and change them there. The files stay on your computer.
+
 ### Option 2: Docker
 
 You need [Docker](https://docs.docker.com/get-docker/) and Git.

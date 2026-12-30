@@ -37,6 +37,20 @@
 
   <section class="step">
     <h2 tabindex="-1">Create your bot in Discord</h2>
+    <details id="import">
+      <summary>I already have a VulcanoMusic bot <em>load its settings</em></summary>
+      <div class="body">
+        <p>Choose the folder of your bot, or drop it on this page. You can also use the files <code>config.yml</code> and <code>.env</code>, or the zip you downloaded before.</p>
+        <div class="drop">
+          <button type="button" class="ghost" data-pick="import-folder">Choose folder</button>
+          <button type="button" class="ghost" data-pick="import-files">Choose files</button>
+          <input type="file" id="import-folder" webkitdirectory hidden>
+          <input type="file" id="import-files" multiple hidden>
+        </div>
+        <p class="msg">Your browser may call this "uploading", but the files stay on your computer. You do not see <code>.env</code>? On a Mac, press Command + Shift + . to show hidden files.</p>
+        <div id="import-result" role="status"></div>
+      </div>
+    </details>
     <p>Every music bot needs its own Discord account. You make one for free, on Discord's own website.</p>
     <ol class="steps">
       <li>Open Discord's website for bots and log in.<br><a class="button" href="https://discord.com/developers/applications?new_application=true" target="_blank" rel="noopener">Open Discord</a></li>
@@ -176,6 +190,12 @@
     </fieldset>
     <ol class="steps big" id="guide"></ol>
     <p class="msg error" id="problems" role="status"></p>
+    <div id="existing" class="card" hidden>
+      <b>Updating the bot you already have</b>
+      <p>Copy everything from the new <code class="folder">vulcanomusic</code> folder into the folder of your bot and replace the files. Then open the start file there. Your queue and images are kept.</p>
+      <p>Do you start in a new folder instead? Stop your old bot first, or both will answer.</p>
+      <p class="msg" id="missing-images"></p>
+    </div>
     <div id="panel-info" class="card">
       <b>Your control panel</b>
       <p>Change settings, radio stations and the queue at <a id="panel-link" target="_blank" rel="noopener"></a>. Keep this password somewhere safe:</p>
@@ -221,6 +241,8 @@
   </div>
 </main>
 <script src="schema.js"></script>
+<script src="vendor/js-yaml.min.js"></script>
 <script src="app.js"></script>
+<script src="import.js"></script>
 </body>
 </html>
