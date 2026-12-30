@@ -48,7 +48,7 @@ jobs:
         run: |
           bash tools/lock.sh
           git diff --exit-code || { echo "::error::Run tools/lock.sh and commit the result."; exit 1; }
-      - run: node --check webpanel/script.js && node --check docs/app.js && node --check docs/import.js
+      - run: node --check webpanel/script.js && node --check docs/app.js && node --check docs/advanced.js && node --check docs/import.js
 
   docker:
     name: Docker image

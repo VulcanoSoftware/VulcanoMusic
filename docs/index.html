@@ -14,6 +14,10 @@
 <header>
   <div class="wrap bar">
     <strong class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>VulcanoMusic</strong>
+    <div class="switch" role="group" aria-label="View">
+      <button type="button" id="view-simple" aria-pressed="true">Simple</button>
+      <button type="button" id="view-advanced" aria-pressed="false">Advanced</button>
+    </div>
     <a class="repo-link" href="https://github.com/VulcanoSoftware/VulcanoMusic">GitHub</a>
   </div>
 </header>
@@ -21,11 +25,12 @@
 <p id="preview-banner" hidden></p>
 
 <main class="wrap">
+  <noscript><p class="error">This page needs JavaScript. You can also follow the README on GitHub.</p></noscript>
+  <div id="simple">
   <div class="hero">
     <h1>Your own music bot for Discord</h1>
     <p>Four short steps. It is free, and you need no technical knowledge.</p>
   </div>
-  <noscript><p class="error">This page needs JavaScript. You can also follow the README on GitHub.</p></noscript>
   <nav aria-label="Steps">
     <ol id="progress">
       <li><button type="button"><i aria-hidden="true"></i><span>Create</span></button></li>
@@ -59,13 +64,15 @@
       <li>Choose <b>Reset Token</b>, confirm, and choose <b>Copy</b>.</li>
       <li>Come back here and paste it below.</li>
     </ol>
-    <label class="field" for="token">Bot token</label>
+    <div id="token-block">
+    <label class="field" for="token">Bot token <small class="technical"><code>DISCORD_TOKEN</code></small></label>
     <div class="row">
       <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste it here" aria-describedby="token-msg">
       <button type="button" class="ghost" data-show="token">Show</button>
     </div>
     <p class="msg" id="token-msg" role="status"></p>
     <p class="note lock">The token is your bot's password, so never share it. It stays on your computer: this page sends nothing and saves nothing.</p>
+    </div>
     <aside class="visual" aria-hidden="true">
       <p class="caption">Roughly what you see on Discord's website</p>
       <div class="mock portal">
@@ -78,7 +85,7 @@
   <section class="step">
     <h2 tabindex="-1">Invite the bot to your server</h2>
     <p>Discord opens in a new tab. Choose your server, then choose <b>Authorize</b>.</p>
-    <p><a id="invite-link" class="button" target="_blank" rel="noopener">Invite my bot</a></p>
+    <p id="invite-block"><a id="invite-link" class="button" target="_blank" rel="noopener">Invite my bot</a></p>
     <p class="msg">The bot appears as offline in your server. That is normal: you start it in the last step.</p>
     <p class="msg">Is your server not in the list? Then you need the <b>Manage Server</b> permission there. Ask the owner.</p>
     <aside class="visual" aria-hidden="true">
@@ -97,14 +104,14 @@
     <h2 tabindex="-1">Make it yours</h2>
     <p>Everything is already filled in. Happy with it? Just choose <b>Next</b>.</p>
     <div id="quick"></div>
-    <fieldset class="setting">
+    <fieldset class="setting" id="control">
       <legend>Who can control the music?</legend>
       <div class="choices two">
         <label><input type="radio" name="control" value="everyone" checked><b>Everyone</b><span>Anyone in your server</span></label>
         <label><input type="radio" name="control" value="role"><b>Only one role</b><span>For example DJ</span></label>
       </div>
       <div id="role-field" hidden>
-        <label class="field" for="role">Role ID</label>
+        <label class="field" for="role">Role ID <small class="technical"><code>control_role_id</code></small></label>
         <input id="role" type="text" inputmode="numeric" autocomplete="off" placeholder="For example 123456789012345678" aria-describedby="role-msg">
         <p class="msg error" id="role-msg" role="status"></p>
         <p class="msg">To find it: in Discord, open <b>User Settings &gt; Advanced</b> and turn on <b>Developer Mode</b>. Then open <b>Server Settings &gt; Roles</b>, right-click the role and choose <b>Copy Role ID</b>.</p>
@@ -118,23 +125,24 @@
         <div id="settings"></div>
         <details>
           <summary>Radio stations and logos</summary>
-          <div class="body">
+          <div class="body" id="stations-block">
             <p>Stations for the <code>/radio</code> command. Use the direct address of the audio stream. A logo is optional: paste the address of an image, or upload one.</p>
+            <small class="technical"><code>radio_stations</code></small>
             <div id="stations"></div>
             <button type="button" class="ghost" id="add-station">Add station</button>
           </div>
         </details>
         <details>
           <summary>Control panel access</summary>
-          <div class="body">
+          <div class="body" id="panel-block">
             <p>The control panel is a web page where you manage the bot.</p>
-            <label class="field" for="password">Password</label>
+            <label class="field" for="password">Password <small class="technical"><code>WEBPANEL_PASSWORD</code></small></label>
             <div class="row">
               <input id="password" type="text" autocomplete="off" spellcheck="false" aria-describedby="password-msg">
               <button type="button" class="ghost" id="new-password">New password</button>
             </div>
             <p class="msg" id="password-msg" role="status"></p>
-            <label class="field" for="access">Who can open it</label>
+            <label class="field" for="access">Who can open it <small class="technical"><code>WEBPANEL_BIND</code></small></label>
             <select id="access">
               <option value="127.0.0.1">Only the computer the bot runs on</option>
               <option value="0.0.0.0">Every device on my home network</option>
@@ -144,14 +152,14 @@
         </details>
         <details>
           <summary>API keys</summary>
-          <div class="body">
+          <div class="body" id="keys-block">
             <p>You do not need these. With keys the bot searches through the official YouTube and Spotify services, which is a bit more reliable.</p>
-            <label class="field" for="youtube">YouTube Data API key</label>
+            <label class="field" for="youtube">YouTube Data API key <small class="technical"><code>YOUTUBE_API_KEY</code></small></label>
             <input id="youtube" class="key" type="password" autocomplete="off" spellcheck="false">
             <p class="msg">In the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud console</a>, enable <b>YouTube Data API v3</b>, then create an API key under <b>Credentials</b>.</p>
-            <label class="field" for="spotify-id">Spotify client ID</label>
+            <label class="field" for="spotify-id">Spotify client ID <small class="technical"><code>SPOTIFY_CLIENT_ID</code></small></label>
             <input id="spotify-id" class="key" type="text" autocomplete="off" spellcheck="false">
-            <label class="field" for="spotify-secret">Spotify client secret</label>
+            <label class="field" for="spotify-secret">Spotify client secret <small class="technical"><code>SPOTIFY_CLIENT_SECRET</code></small></label>
             <input id="spotify-secret" class="key" type="password" autocomplete="off" spellcheck="false">
             <p class="msg">Create an app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify dashboard</a> and copy both values from its settings.</p>
             <p class="msg error" id="keys-msg" role="status"></p>
@@ -180,7 +188,7 @@
   <section class="step wide">
     <h2 tabindex="-1">Start your bot</h2>
     <p>The bot runs on your own computer and plays music as long as that computer is on.</p>
-    <fieldset>
+    <fieldset id="system">
       <legend>Which computer do you use?</legend>
       <div class="choices">
         <label><input type="radio" name="system" value="windows" checked><b>Windows</b><span>10 or 11</span></label>
@@ -223,26 +231,93 @@
         </dl>
       </div>
     </details>
-    <details>
-      <summary>For advanced users</summary>
-      <div class="body">
-        <label class="check"><input type="checkbox" id="no-docker"> Run with Python instead of Docker</label>
-        <div class="file"><b>.env</b><button type="button" class="ghost" data-copy="env-file">Copy</button></div>
-        <pre id="env-file"></pre>
-        <div class="file"><b>config.yml</b><button type="button" class="ghost" data-copy="config-file">Copy</button></div>
-        <pre id="config-file"></pre>
-      </div>
-    </details>
+    <p class="note">Do you want to see the files, or use Docker Compose or Python? Open the <button type="button" class="as-link" id="open-advanced">advanced view</button>.</p>
   </section>
 
   <div class="actions">
     <button type="button" class="ghost" id="back">Back</button>
     <button type="button" class="button" id="next">Next</button>
   </div>
+  </div>
+
+  <div id="advanced" hidden>
+    <div class="hero">
+      <h1>Advanced configuration</h1>
+      <p>Every setting on one page, with the files next to it. Both views share the same values.</p>
+    </div>
+    <nav id="sections" aria-label="Sections"></nav>
+    <div class="columns">
+      <div id="form"></div>
+      <aside id="output" aria-label="Your files">
+        <div id="fix" role="status"></div>
+        <div class="buttons">
+          <button type="button" class="button" id="download-all">Download everything (.zip)</button>
+          <button type="button" class="ghost" id="copy-report">Copy without secrets</button>
+        </div>
+        <p class="msg">The copy without secrets is for bug reports.</p>
+        <div id="files" class="switch" role="group" aria-label="File"></div>
+        <pre id="file" tabindex="0"></pre>
+        <div class="buttons">
+          <button type="button" class="ghost" id="copy-file">Copy</button>
+          <button type="button" class="ghost" id="save-file">Download</button>
+          <label class="check"><input type="checkbox" id="show-secrets"> Show secrets</label>
+        </div>
+        <p class="msg" id="file-note"></p>
+        <label class="check"><input type="checkbox" id="extra-only-changed"> Only write changed settings to <code>config.yml</code></label>
+
+        <h2>Run it</h2>
+        <fieldset id="method">
+          <legend>Method</legend>
+          <div class="choices">
+            <label><input type="radio" name="method" value="script" checked><b>Start file</b></label>
+            <label><input type="radio" name="method" value="compose"><b>Docker Compose</b></label>
+            <label><input type="radio" name="method" value="run"><b>One command</b></label>
+            <label><input type="radio" name="method" value="python"><b>Python</b></label>
+          </div>
+        </fieldset>
+        <div id="system-slot"></div>
+        <div id="engine-block">
+          <label class="field" for="engine">Container program</label>
+          <select id="engine"><option value="docker">Docker</option><option value="podman">Podman (without root)</option></select>
+        </div>
+        <div id="image-block">
+          <label class="field" for="extra-image">Docker image <small class="technical"><code>VULCANOMUSIC_IMAGE</code></small></label>
+          <input id="extra-image" type="text" autocomplete="off" spellcheck="false">
+          <p class="msg"><code>:latest</code> is the newest release, <code>:main</code> the newest code. Use a version such as <code>:1.0.0</code> to stay on it.</p>
+          <p class="msg error" id="extra-image-msg" role="status"></p>
+        </div>
+        <div id="memory-block">
+          <label class="field" for="extra-memory">Memory limit</label>
+          <input id="extra-memory" type="text" autocomplete="off" placeholder="No limit, or for example 1g">
+          <p class="msg error" id="extra-memory-msg" role="status"></p>
+        </div>
+        <p class="field">Commands</p>
+        <div class="command"><pre id="commands"></pre><button type="button" class="ghost" data-copy="commands">Copy</button></div>
+        <p class="msg" id="commands-note"></p>
+      </aside>
+    </div>
+    <div hidden>
+      <div id="maintenance-block">
+        <div class="setting pair"><label for="extra-auto-update"><b>Update yt-dlp at startup</b><span>YouTube changes often, so leave this on.</span><small class="technical"><code>VULCANOMUSIC_AUTO_UPDATE</code> default true</small></label><input type="checkbox" id="extra-auto-update"></div>
+        <div class="setting pair"><label for="extra-auto-restart"><b>Weekly restart</b><span>Keeps the bot fresh. It waits while music is playing.</span><small class="technical"><code>VULCANOMUSIC_AUTO_RESTART</code> default true</small></label><input type="checkbox" id="extra-auto-restart"></div>
+        <div class="setting pair" id="weekday-row"><label for="extra-weekday"><b>Day of the weekly restart</b><small class="technical"><code>VULCANOMUSIC_RESTART_WEEKDAY</code> default 6</small></label>
+          <select id="extra-weekday"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></div>
+        <div class="setting pair" id="timezone-row"><label for="extra-timezone"><b>Time zone</b><span>For the restart hour and the times in the log.</span><small class="technical"><code>TZ</code> default UTC</small></label>
+          <input type="text" id="extra-timezone" list="timezones" autocomplete="off" placeholder="UTC"><p class="msg error" id="extra-timezone-msg" role="status"></p></div>
+        <datalist id="timezones"></datalist>
+      </div>
+      <div id="lines-block">
+        <label for="extra-lines">Other lines for <code>.env</code>, one <code>NAME=value</code> per line. The <a class="variables-link" target="_blank" rel="noopener">README</a> lists what the bot knows.</label>
+        <textarea id="extra-lines" rows="4" spellcheck="false" autocomplete="off" placeholder="NAME=value"></textarea>
+        <p class="msg error" id="extra-lines-msg" role="status"></p>
+      </div>
+    </div>
+  </div>
 </main>
 <script src="schema.js"></script>
 <script src="vendor/js-yaml.min.js"></script>
 <script src="app.js"></script>
+<script src="advanced.js"></script>
 <script src="import.js"></script>
 </body>
 </html>

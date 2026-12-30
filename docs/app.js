@@ -12,6 +12,8 @@ const QUICK = {
   presence_name: { label: 'Status text', description: 'Shown under the bot\'s name in Discord.' },
   default_volume_percent: { label: 'Volume', description: 'How loud the bot starts.', slider: true },
 };
+// With Docker, this page puts the port in .env by itself.
+SCHEMA.webpanel_port.description = 'The port on your computer.';
 const HIDDEN = ['webpanel_password', 'radio_stations', 'control_role_id', ...Object.keys(QUICK)];
 // Settings that only matter when another one is on.
 const ONLY_IF = {
@@ -35,6 +37,7 @@ const REPO = pages && repoName && !repoName.endsWith('.html') ? `${pages[1]}/${r
 const PREVIEW = location.pathname.match(/\/preview\/pr-(\d+)\//)?.[1];
 // Its own folder and port, so testing never touches a bot you already run.
 const FOLDER = PREVIEW ? `vulcanomusic-pr-${PREVIEW}` : 'vulcanomusic';
+const DEFAULTS = Object.fromEntries(Object.entries(SCHEMA).map(([key, info]) => [key, info.default])); // of the bot itself
 if (PREVIEW) SCHEMA.webpanel_port.default = 8081;
 const IMAGE = `ghcr.io/${REPO.toLowerCase()}:${PREVIEW ? `preview-pr-${PREVIEW}` : 'latest'}`;
 const DEFAULT_IMAGE = 'ghcr.io/vulcanosoftware/vulcanomusic:latest'; // the same as in docker-compose.yml
@@ -43,8 +46,10 @@ const config = Object.fromEntries(Object.entries(SCHEMA).map(([key, info]) => [k
 const errors = {};
 // Filled when someone loads the settings of an existing bot (see import.js).
 const knownImages = new Set(); // names of images that are already in the assets folder of that bot
-const extraEnv = [];           // [name, line] of .env settings that this page does not show
 let keptPassword = '', imported = false;
+// Everything that only the advanced view shows (see advanced.js). The simple view uses these values too.
+const extra = { image: IMAGE, memory: '', autoUpdate: true, autoRestart: true, weekday: '6', timezone: '', lines: [], onlyChanged: false };
+let advancedView = false;
 const PASSWORD = /^[\w!@%^*+=.,:?~-]{8,128}$/;
 
 function el(tag, props = {}, ...children) {
@@ -165,6 +170,8 @@ function settingRow(key, info) {
   input.id = 'set-' + key;
   const message = el('p', { className: 'msg' });
   const label = el('b', { textContent: info.label });
+  const range = info.min === undefined ? '' : `, ${info.min} to ${info.max}`;
+  const technical = el('small', { className: 'technical' }, code(key), ` default ${JSON.stringify(info.default)}${range}`);
   const showValue = () => { if (info.slider) label.textContent = `${info.label}: ${input.value}%`; };
   showValue();
   input.addEventListener('input', () => {
@@ -175,7 +182,7 @@ function settingRow(key, info) {
     update();
   });
   return el('div', { className: 'setting pair', id: 'row-' + key },
-    el('label', { htmlFor: input.id }, label, el('span', { textContent: info.type === 'image' ? 'Optional picture above the /radio menu. Paste its address or upload it.' : info.description })),
+    el('label', { htmlFor: input.id }, label, el('span', { textContent: info.type === 'image' ? 'Optional picture above the /radio menu. Paste its address or upload it.' : info.description }), technical),
     info.type === 'image' ? imagePicker(input) : input, message);
 }
 
@@ -218,7 +225,9 @@ function readStations() {
 
 // === Output files ===
 const system = () => document.querySelector('input[name=system]:checked').value;
-const usesDocker = () => !$('no-docker').checked;
+// The simple view always uses the start file.
+const method = () => advancedView ? document.querySelector('input[name=method]:checked').value : 'script';
+const usesDocker = () => method() !== 'python';
 
 function buildEnv() {
   const docker = usesDocker();
@@ -226,11 +235,16 @@ function buildEnv() {
   if ($('password').value) lines.push(`WEBPANEL_PASSWORD=${$('password').value}`);
   lines.push(`${docker ? 'WEBPANEL_BIND' : 'WEBPANEL_HOST'}=${$('access').value}`);
   if (docker && config.webpanel_port !== 8080) lines.push(`WEBPANEL_PORT=${config.webpanel_port}`);
-  if (docker && IMAGE !== DEFAULT_IMAGE) lines.push(`VULCANOMUSIC_IMAGE=${IMAGE}`);
+  if (docker && extra.image !== DEFAULT_IMAGE) lines.push(`VULCANOMUSIC_IMAGE=${extra.image}`);
   for (const [name, id] of [['YOUTUBE_API_KEY', 'youtube'], ['SPOTIFY_CLIENT_ID', 'spotify-id'], ['SPOTIFY_CLIENT_SECRET', 'spotify-secret']]) {
     if ($(id).value.trim()) lines.push(`${name}=${$(id).value.trim()}`);
   }
-  for (const [name, line] of extraEnv) if (!lines.some(l => l.startsWith(name + '='))) lines.push(line);
+  if (!extra.autoUpdate) lines.push('VULCANOMUSIC_AUTO_UPDATE=0');
+  if (!extra.autoRestart) lines.push('VULCANOMUSIC_AUTO_RESTART=0');
+  if (extra.weekday !== '6') lines.push(`VULCANOMUSIC_RESTART_WEEKDAY=${extra.weekday}`);
+  // Windows itself reads TZ in another way, so only the container gets it.
+  if (docker && extra.timezone) lines.push(`TZ=${extra.timezone}`);
+  lines.push(...extra.lines);
   return lines.join('\n') + '\n';
 }
 
@@ -242,10 +256,15 @@ function toYaml(object, indent = '') {
   }).join('');
 }
 
-function buildConfig() {
-  const data = { ...config, webpanel_password: $('password').value ? '' : keptPassword, radio_stations: readStations() };
+function buildConfig(change = data => data) {
+  let data = { ...config, webpanel_password: $('password').value ? '' : keptPassword, radio_stations: readStations() };
   // In Docker the port inside the container is fixed; WEBPANEL_PORT in .env is the outside port.
   if (usesDocker()) data.webpanel_port = 8080;
+  if (extra.onlyChanged) {
+    // The status text always stays, so the file is never empty.
+    data = Object.fromEntries(Object.entries(data).filter(([key, value]) => key === 'presence_name' || JSON.stringify(value) !== JSON.stringify(DEFAULTS[key])));
+  }
+  data = change(data);
   return '# Made with the VulcanoMusic config generator.\n' + toYaml(data);
 }
 
@@ -413,12 +432,24 @@ const missingImages = () => [...new Set(usedImages())].filter(name => name && !i
 
 function buildFiles() {
   const files = { '.env': buildEnv(), 'config.yml': buildConfig() };
-  if (usesDocker()) files[system() === 'windows' ? 'start.bat' : 'start.sh'] = system() === 'windows' ? startWindows() : startUnix();
+  if (method() === 'script') files[system() === 'windows' ? 'start.bat' : 'start.sh'] = system() === 'windows' ? startWindows() : startUnix();
+  if (method() === 'compose') files['docker-compose.yml'] = buildCompose();
   // Only the uploads that are still chosen somewhere.
   const used = usedImages();
   for (const name of Object.keys(uploads)) if (used.includes(name)) files[`assets/${name}`] = uploads[name];
+  return files;
+}
+
+function save(name, content) {
+  const url = URL.createObjectURL(new Blob([content]));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function downloadAll() {
   // One folder, so nothing ends up loose between other downloads.
-  return Object.fromEntries(Object.entries(files).map(([name, text]) => [`${FOLDER}/${name}`, text]));
+  save(`${FOLDER}.zip`, makeZip(Object.fromEntries(Object.entries(buildFiles()).map(([name, text]) => [`${FOLDER}/${name}`, text]))));
+  downloaded = true;
 }
 
 // Minimal ZIP writer without compression. A ZIP keeps the name ".env" intact, which browsers often change.
@@ -467,50 +498,34 @@ const code = textContent => el('code', { textContent });
 // Built once, so it keeps its state while the guide around it is drawn again.
 const downloadButton = el('button', { type: 'button', className: 'button', id: 'download', textContent: 'Download my bot' });
 
+// Safari on a Mac already unpacks a zip by itself.
+const unpackCommand = os => ({
+  windows: `cd ~/Downloads\nExpand-Archive ${FOLDER}.zip . -Force`,
+  mac: `cd ~/Downloads\n[ -d ${FOLDER} ] || unzip ${FOLDER}.zip`,
+  linux: `cd ~/Downloads\nunzip -o ${FOLDER}.zip`,
+}[os] + `\ncd ${FOLDER}`);
+
 function renderGuide() {
   const os = system();
   const play = ['Join a voice channel in Discord and type ', code('/play'), ' followed by a song. Enjoy!'];
   const extract = os === 'windows'
     ? ['Open your ', code('Downloads'), ' folder, right-click ', code(`${FOLDER}.zip`), ' and choose ', el('b', { textContent: 'Extract All' }), '.']
     : null;
-  const unpack = os === 'mac' ? `cd ~/Downloads\n[ -d ${FOLDER} ] || unzip ${FOLDER}.zip\ncd ${FOLDER}` : `cd ~/Downloads\nunzip -o ${FOLDER}.zip\ncd ${FOLDER}`;
   const dockerPage = os === 'linux' ? 'https://docs.docker.com/engine/install/' : 'https://www.docker.com/products/docker-desktop/';
   const install = os === 'linux'
     ? ['Install ', link(dockerPage, 'Docker'), '. This free program runs the bot for you.']
     : ['Install ', link(dockerPage, 'Docker Desktop'), ' and open it. This free program runs the bot for you. You do not need an account.'];
-  let steps;
-  if (usesDocker()) {
-    steps = os === 'windows' ? [
-      install,
-      ['Download your bot: ', downloadButton],
-      extract,
-      ['In the new folder, open ', code(FOLDER), ' and double-click ', code('start.bat'), '. If Windows shows a blue warning, choose ', el('b', { textContent: 'More info' }), ' and then ', el('b', { textContent: 'Run anyway' }), '. The first start takes a few minutes.'],
-    ] : [
-      install,
-      ['Download your bot: ', downloadButton],
-      [os === 'mac' ? 'Open the Terminal app (press Command + Space and type Terminal). Paste this and press Enter. The first start takes a few minutes:' : 'Open a terminal, paste this and press Enter. The first start takes a few minutes:',
-        command(`${unpack}\nbash start.sh`)],
-    ];
-  } else {
-    const fetchBot = os === 'windows'
-      ? `curl.exe -fL -o bot.tar.gz ${RELEASE}\ntar.exe -xzf bot.tar.gz --strip-components=1 --exclude=*/config.yml`
-      : `(curl -fL ${RELEASE} || curl -fL ${ARCHIVE}) | tar -xz --strip-components=1 --exclude='*/config.yml'`;
-    const tools = {
-      windows: ['Open PowerShell and install what the bot needs. Then close PowerShell:', command('winget install Python.Python.3.12\nwinget install Gyan.FFmpeg\nwinget install DenoLand.Deno')],
-      mac: ['Install what the bot needs with ', link('https://brew.sh', 'Homebrew'), ':', command('brew install python@3.12 ffmpeg deno')],
-      linux: ['Install Python 3.11 or newer, FFmpeg and ', link('https://docs.deno.com/runtime/getting_started/installation/', 'Deno'), '. On Debian or Ubuntu:', command('sudo apt install -y python3-venv ffmpeg curl unzip')],
-    }[os];
-    steps = [
-      tools,
-      ['Download your settings: ', downloadButton],
-      ...(extract ? [extract] : []),
-      os === 'windows'
-        ? ['Open the ', code(FOLDER), ' folder that contains ', code('config.yml'), ', right-click an empty spot and choose ', el('b', { textContent: 'Open in Terminal' }), '. Download the bot:', command(fetchBot)]
-        : ['In a terminal, download the bot:', command(`${unpack}\n${fetchBot}`)],
-      ['Install the Python packages:', command(os === 'windows' ? 'py -3.12 -m venv .venv\n.venv\\Scripts\\pip install -r requirements.txt' : `${os === 'mac' ? 'python3.12' : 'python3'} -m venv .venv\n.venv/bin/pip install -r requirements.txt`)],
-      ['Start the bot. You should see "Logged in as":', command(os === 'windows' ? '.venv\\Scripts\\python main.py' : '.venv/bin/python main.py')],
-    ];
-  }
+  const steps = os === 'windows' ? [
+    install,
+    ['Download your bot: ', downloadButton],
+    extract,
+    ['In the new folder, open ', code(FOLDER), ' and double-click ', code('start.bat'), '. If Windows shows a blue warning, choose ', el('b', { textContent: 'More info' }), ' and then ', el('b', { textContent: 'Run anyway' }), '. The first start takes a few minutes.'],
+  ] : [
+    install,
+    ['Download your bot: ', downloadButton],
+    [os === 'mac' ? 'Open the Terminal app (press Command + Space and type Terminal). Paste this and press Enter. The first start takes a few minutes:' : 'Open a terminal, paste this and press Enter. The first start takes a few minutes:',
+      command(`${unpackCommand(os)}\nbash start.sh`)],
+  ];
   steps.push(play);
   $('guide').replaceChildren(...steps.map(parts => el('li', {}, ...parts)));
 
@@ -526,8 +541,9 @@ function renderGuide() {
 async function copy(text, button) {
   let done = 'Copied';
   try { await navigator.clipboard.writeText(text); } catch { done = 'Copy failed'; }
+  const label = button.dataset.label ||= button.textContent;
   button.textContent = done;
-  setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+  setTimeout(() => { button.textContent = label; }, 1500);
 }
 
 // === Live example of the bot in Discord ===
@@ -588,7 +604,7 @@ function update() {
   const passwordError = password && !PASSWORD.test(password)
     ? 'Use at least 8 letters, digits or ! @ % ^ * _ + = . , : ? ~ -' : '';
   setError('password', $('password'), null, passwordError);
-  $('password-msg').textContent = passwordError || (password ? (password === $('password').dataset.loaded ? 'This is the password from your file.' : 'We made a strong one for you. You see it again in the last step.')
+  $('password-msg').textContent = passwordError || (password ? (password === $('password').dataset.loaded ? 'This is the password from your file.' : `We made a strong one for you.${advancedView ? '' : ' You see it again in the last step.'}`)
     : keptPassword ? 'You keep the password you already use. Fill in a new one to change it.' : 'Without a password, the bot shows a temporary one in its log at every start.');
   $('password-msg').classList.toggle('error', Boolean(passwordError));
 
@@ -599,16 +615,17 @@ function update() {
   $('keys-msg').textContent = errors.keys || '';
 
   renderExample();
-  $('config-file').textContent = buildConfig();
-  $('env-file').textContent = buildEnv();
   renderGuide();
   const problems = [...(tokenOk ? [] : ['Paste your bot token in step 1.']), ...activeErrors().map(key => errors[key])];
   $('problems').textContent = problems.join(' ');
   downloadButton.disabled = problems.length > 0;
+  document.dispatchEvent(new Event('settingschange')); // for the advanced view
 }
 
 // Mistakes in a setting that is hidden do not matter: the last correct value is used.
-const activeErrors = () => Object.keys(errors).filter(key => !ONLY_IF[key] || ONLY_IF[key]());
+// A field of the advanced view (extra-...) only counts while it is visible.
+const activeErrors = () => Object.keys(errors).filter(key => key.startsWith('extra-') ? advancedView && !$(key).closest('[hidden]') : !ONLY_IF[key] || ONLY_IF[key]());
+const fieldOf = key => ({ role: $('role'), password: $('password'), keys: $('youtube'), stations: document.querySelector('.station [aria-invalid=true]') })[key] || $(key) || $('set-' + key);
 
 // === Wizard: one question at a time ===
 const NEXT = ['Next: invite your bot', 'Next: settings', 'Next: start your bot'];
@@ -643,7 +660,7 @@ function stepIsComplete(target) {
   const [key] = activeErrors();
   if (!key) return true;
   show(2);
-  const field = { role: $('role'), password: $('password'), keys: $('youtube'), stations: document.querySelector('.station [aria-invalid=true]') }[key] || $('set-' + key);
+  const field = fieldOf(key);
   if (key === 'role') { $('role-msg').textContent = errors.role; field.setAttribute('aria-invalid', 'true'); }
   for (let box = field.closest('details'); box; box = box.parentElement.closest('details')) box.open = true;
   field.focus();
@@ -678,7 +695,7 @@ buildSettings();
 for (const [id, station] of Object.entries(SCHEMA.radio_stations.default)) addStation(station, id);
 generatePassword();
 for (const id of ['token', 'role', 'password', 'access', 'youtube', 'spotify-id', 'spotify-secret']) $(id).addEventListener('input', update);
-document.querySelectorAll('input[name=system], input[name=control], #no-docker').forEach(input => input.addEventListener('change', update));
+document.querySelectorAll('input[name=system], input[name=control], input[name=method]').forEach(input => input.addEventListener('change', update));
 $('new-password').addEventListener('click', () => { generatePassword(); update(); });
 $('add-station').addEventListener('click', () => { addStation().querySelector('.name').focus(); update(); });
 document.querySelector('[data-show]').addEventListener('click', e => {
@@ -688,10 +705,7 @@ document.querySelector('[data-show]').addEventListener('click', e => {
 });
 document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', () => copy($(button.dataset.copy).textContent, button)));
 downloadButton.addEventListener('click', () => {
-  const url = URL.createObjectURL(makeZip(buildFiles()));
-  el('a', { href: url, download: `${FOLDER}.zip` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  downloaded = true;
+  downloadAll();
   downloadButton.textContent = 'Downloaded. Download again';
 });
 $('next').addEventListener('click', () => go(current + 1));

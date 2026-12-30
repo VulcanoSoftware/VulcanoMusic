@@ -126,7 +126,6 @@ function parseEnv(text) {
 function loadEnv(text, report) {
   const values = parseEnv(text), get = name => values.get(name)?.value || '';
   if (!values.size) throw new Error('This .env file is empty.');
-  extraEnv.length = 0;
   if (get('DISCORD_TOKEN')) { $('token').value = get('DISCORD_TOKEN'); report.loaded.push('bot token'); }
   if (get('WEBPANEL_PASSWORD')) {
     if (PASSWORD.test(get('WEBPANEL_PASSWORD'))) {
@@ -153,13 +152,20 @@ function loadEnv(text, report) {
   const port = parseSetting(SCHEMA.webpanel_port, get('WEBPANEL_PORT'));
   if (!PREVIEW && !port.error) { envPort = port.value; fillSetting('webpanel_port', SCHEMA.webpanel_port, port.value); }
 
-  const own = ['DISCORD_TOKEN', 'WEBPANEL_PASSWORD', 'WEBPANEL_BIND', 'WEBPANEL_HOST', 'WEBPANEL_PORT', ...Object.keys(ENV_FIELDS)];
-  for (const [name, { value, line }] of values) {
-    if (own.includes(name) || !value) continue;
-    // Do not stay on the test version of a pull request.
-    if (name === 'VULCANOMUSIC_IMAGE' && (PREVIEW || value.includes(':preview-'))) continue;
-    extraEnv.push([name, line]);
-  }
+  // The fields of the advanced view. What is not in the file goes back to its default.
+  const image = get('VULCANOMUSIC_IMAGE');
+  // Do not stay on the test version of a pull request.
+  extra.image = !PREVIEW && IMAGE_NAME.test(image) && !image.includes(':preview-') ? image : IMAGE;
+  const isOn = name => !get(name) || /^(1|true|yes|on)$/i.test(get(name)); // the same as in the bot
+  extra.autoUpdate = isOn('VULCANOMUSIC_AUTO_UPDATE');
+  extra.autoRestart = isOn('VULCANOMUSIC_AUTO_RESTART');
+  extra.weekday = /^[0-6]$/.test(get('VULCANOMUSIC_RESTART_WEEKDAY')) ? get('VULCANOMUSIC_RESTART_WEEKDAY') : '6';
+  extra.timezone = isTimezone(get('TZ')) ? get('TZ') : '';
+  if (get('TZ') !== extra.timezone) report.skipped.push('Time zone');
+  // Only the version without Docker has WEBPANEL_HOST.
+  if (get('WEBPANEL_HOST') && !get('WEBPANEL_BIND')) document.querySelector('input[name=method][value=python]').checked = true;
+  extra.lines = [...values].filter(([name, { value }]) => value && !OWN_ENV.includes(name)).map(([, { line }]) => line.replace(/^export\s+/, ''));
+  fillExtra();
 }
 
 // === Loading ===
@@ -205,7 +211,7 @@ function showReport({ loaded, skipped, problems }) {
   const ready = !tokenProblem();
   if (loaded.length && !ready) add('msg', 'Your bot token is not loaded. Load the .env file too, or paste the token below.');
   if (loaded.length && ready) {
-    const button = el('button', { type: 'button', className: 'button', textContent: 'Go to my settings' });
+    const button = el('button', { type: 'button', className: 'button simple-only', textContent: 'Go to my settings' });
     button.addEventListener('click', () => go(2));
     lines.push(button);
   }

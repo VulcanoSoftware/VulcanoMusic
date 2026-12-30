@@ -28,6 +28,10 @@ four steps and gives you a download with your settings and a start file. No tech
 Already have a bot? Choose **I already have a VulcanoMusic bot** in the first step to load your `config.yml`, `.env`
 and images, and change them there. The files stay on your computer.
 
+Do you prefer all settings on one page? Choose **Advanced** at the top, or open the
+[advanced view](https://vulcanosoftware.github.io/VulcanoMusic/#advanced). It shows the files while you type, and also
+gives you the setup for Docker Compose, a single `docker run` command, Podman or Python.
+
 ### Option 2: Docker
 
 You need [Docker](https://docs.docker.com/get-docker/) and Git.
