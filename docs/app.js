@@ -41,6 +41,11 @@ const DEFAULT_IMAGE = 'ghcr.io/vulcanosoftware/vulcanomusic:latest'; // the same
 
 const config = Object.fromEntries(Object.entries(SCHEMA).map(([key, info]) => [key, info.default]));
 const errors = {};
+// Filled when someone loads the settings of an existing bot (see import.js).
+const knownImages = new Set(); // names of images that are already in the assets folder of that bot
+const extraEnv = [];           // [name, line] of .env settings that this page does not show
+let keptPassword = '', imported = false;
+const PASSWORD = /^[\w!@%^*+=.,:?~-]{8,128}$/;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -52,7 +57,7 @@ function el(tag, props = {}, ...children) {
 const isUrl = value => { try { return !/\s/.test(value) && ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
 
 // An image is a web address, or the name of a file that was uploaded here.
-const isImage = value => isUrl(value) || Object.hasOwn(uploads, value);
+const isImage = value => isUrl(value) || Object.hasOwn(uploads, value) || knownImages.has(value);
 const IMAGE_HELP = 'Paste an address that starts with http:// or https://, or choose Upload.';
 
 function parseSetting(info, raw) {
@@ -68,7 +73,7 @@ function parseSetting(info, raw) {
   if (info.type === 'role') return /^\d{0,20}$/.test(text) ? { value: text || '0' } : { error: 'Enter the numeric role ID.' };
   if (info.type === 'url') return !text ? { value: null } : isUrl(text) ? { value: text } : { error: 'Enter an address that starts with http:// or https://.' };
   if (info.type === 'image') return !text ? { value: null } : isImage(text) ? { value: text } : { error: IMAGE_HELP };
-  if (info.type === 'cookiefile') return /^[\w.-]+\.txt$/.test(text) ? { value: text } : { error: 'Enter the name of a .txt file.' };
+  if (info.type === 'cookiefile') return /^[\w.-]+(\/[\w.-]+)*\.txt$/.test(text) && !text.split('/').includes('..') ? { value: text } : { error: 'Enter the name of a .txt file.' };
   if (text.length > (info.max_length ?? 128)) return { error: 'This text is too long.' };
   return { value: text };
 }
@@ -225,6 +230,7 @@ function buildEnv() {
   for (const [name, id] of [['YOUTUBE_API_KEY', 'youtube'], ['SPOTIFY_CLIENT_ID', 'spotify-id'], ['SPOTIFY_CLIENT_SECRET', 'spotify-secret']]) {
     if ($(id).value.trim()) lines.push(`${name}=${$(id).value.trim()}`);
   }
+  for (const [name, line] of extraEnv) if (!lines.some(l => l.startsWith(name + '='))) lines.push(line);
   return lines.join('\n') + '\n';
 }
 
@@ -237,7 +243,7 @@ function toYaml(object, indent = '') {
 }
 
 function buildConfig() {
-  const data = { ...config, webpanel_password: '', radio_stations: readStations() };
+  const data = { ...config, webpanel_password: $('password').value ? '' : keptPassword, radio_stations: readStations() };
   // In Docker the port inside the container is fixed; WEBPANEL_PORT in .env is the outside port.
   if (usesDocker()) data.webpanel_port = 8080;
   return '# Made with the VulcanoMusic config generator.\n' + toYaml(data);
@@ -268,7 +274,12 @@ pause
 goto docker
 
 :files
-if exist "main.py" goto start
+rem Older versions do not know the ready-made image yet, so they are downloaded again.
+if not exist "main.py" goto download
+findstr /C:"VULCANOMUSIC_IMAGE" docker-compose.yml >nul 2>&1
+if not errorlevel 1 goto start
+
+:download
 echo Downloading the bot...
 curl.exe -fL -o bot.tar.gz ${RELEASE} || curl.exe -fL -o bot.tar.gz ${ARCHIVE}
 if errorlevel 1 goto nodownload
@@ -280,7 +291,7 @@ del bot.tar.gz
 rem Gets the newest version. Without internet, the version you already have is started.
 echo Starting the bot. The first time takes a few minutes...
 docker compose pull
-docker compose up -d
+docker compose up -d --force-recreate
 if errorlevel 1 goto failed
 set tries=0
 
@@ -353,7 +364,8 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -f main.py ]; then
+# Older versions do not know the ready-made image yet, so they are downloaded again.
+if [ ! -f main.py ] || ! grep -q VULCANOMUSIC_IMAGE docker-compose.yml; then
   echo "Downloading the bot..."
   if ! { curl -fL -o bot.tar.gz ${RELEASE} || curl -fL -o bot.tar.gz ${ARCHIVE}; } || ! tar -xzf bot.tar.gz --strip-components=1 --exclude='*/config.yml'; then
     rm -f main.py bot.tar.gz
@@ -371,7 +383,7 @@ fi
 # Gets the newest version. Without internet, the version you already have is started.
 echo "Starting the bot. The first time takes a few minutes..."
 docker compose pull
-docker compose up -d || exit 1
+docker compose up -d --force-recreate || exit 1
 for _ in $(seq 45); do
   logs=$(docker compose logs 2>&1)
   case $logs in
@@ -395,11 +407,15 @@ exit 1
 `;
 }
 
+const usedImages = () => [config.radio_image, ...Object.values(readStations()).map(station => station.image)];
+// Chosen in the loaded config.yml, but the image itself was not loaded.
+const missingImages = () => [...new Set(usedImages())].filter(name => name && !isUrl(name) && !Object.hasOwn(uploads, name));
+
 function buildFiles() {
   const files = { '.env': buildEnv(), 'config.yml': buildConfig() };
   if (usesDocker()) files[system() === 'windows' ? 'start.bat' : 'start.sh'] = system() === 'windows' ? startWindows() : startUnix();
   // Only the uploads that are still chosen somewhere.
-  const used = [config.radio_image, ...Object.values(readStations()).map(station => station.image)];
+  const used = usedImages();
   for (const name of Object.keys(uploads)) if (used.includes(name)) files[`assets/${name}`] = uploads[name];
   // One folder, so nothing ends up loose between other downloads.
   return Object.fromEntries(Object.entries(files).map(([name, text]) => [`${FOLDER}/${name}`, text]));
@@ -501,7 +517,10 @@ function renderGuide() {
   const address = `http://localhost:${config.webpanel_port}`;
   $('panel-info').hidden = !config.webpanel_enabled;
   Object.assign($('panel-link'), { href: address, textContent: address });
-  $('panel-password').textContent = $('password').value || 'See the bot log: a new one at every start';
+  $('panel-password').textContent = $('password').value || (keptPassword ? 'The password you already use' : 'See the bot log: a new one at every start');
+  $('existing').hidden = !imported || Boolean(PREVIEW) || !usesDocker();
+  const missing = missingImages();
+  $('missing-images').textContent = missing.length ? `Not in the download: ${missing.join(', ')}. Copy these from the assets folder of your bot if you start in a new folder.` : '';
 }
 
 async function copy(text, button) {
@@ -566,10 +585,11 @@ function update() {
   checkRole();
   for (const [key, needed] of Object.entries(ONLY_IF)) $('row-' + key).hidden = !needed();
   const password = $('password').value;
-  const passwordError = password && !/^[\w!@%^*+=.,:?~-]{8,128}$/.test(password)
+  const passwordError = password && !PASSWORD.test(password)
     ? 'Use at least 8 letters, digits or ! @ % ^ * _ + = . , : ? ~ -' : '';
   setError('password', $('password'), null, passwordError);
-  $('password-msg').textContent = passwordError || (password ? 'We made a strong one for you. You see it again in the last step.' : 'Without a password, the bot shows a temporary one in its log at every start.');
+  $('password-msg').textContent = passwordError || (password ? (password === $('password').dataset.loaded ? 'This is the password from your file.' : 'We made a strong one for you. You see it again in the last step.')
+    : keptPassword ? 'You keep the password you already use. Fill in a new one to change it.' : 'Without a password, the bot shows a temporary one in its log at every start.');
   $('password-msg').classList.toggle('error', Boolean(passwordError));
 
   const [youtube, spotifyId, spotifySecret] = ['youtube', 'spotify-id', 'spotify-secret'].map(id => $(id).value.trim());
