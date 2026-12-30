@@ -15,6 +15,7 @@ enable_role_check: true
 enable_lofi_command: true
 enable_ling_command: true
 enable_radio_commands: true
+radio_image: null
 enable_cookies_fallback: true
 enable_browser_cookies_fallback: false
 cache_enabled: false
@@ -33,17 +34,14 @@ radio_stations:
     name: Radio 1 (BE)
     url: https://vrt.streamabc.net/vrt-radio1-mp3-128-9751183
     emoji: 1️⃣
-    image: radio1.png
   radio2:
     name: Radio 2 (BE)
     url: https://vrt.streamabc.net/vrt-radio2unwind-mp3-128-8992339
     emoji: 2️⃣
-    image: radio2.png
   stubru:
     name: Studio Brussel (BE)
     url: https://vrt.streamabc.net/vrt-studiobrussel-mp3-128-4409118
     emoji: 🎸
-    image: studiobrussel.png
 cleanup_interval_hours: 1
 restart_hour: 3
 message_delete_seconds: 5

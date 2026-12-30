@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import discord
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -692,6 +693,55 @@ def test_cross_site_and_large_requests_refused(panel):
     response = panel.get('/', headers={'Origin': 'https://evil.example'})
     assert 'access-control-allow-origin' not in response.headers
     assert "script-src 'self'" in response.headers['content-security-policy']
+
+
+def test_image_setting(config):
+    for value in ('https://example.com/logo.png?x=1', 'http://example.com/logo', 'logo.PNG', None):
+        assert config.update({'radio_image': value}) == []
+        assert config.get('radio_image') == value
+    assert config.update({'radio_image': ''}) == [] and config.get('radio_image') is None
+    for value in ('../logo.png', 'a\\b.png', 'C:x.png', 'file:///etc/x.png', 'javascript:x.png', 'logo.svg', '/etc/passwd', 'https://', 'a\0.png'):
+        assert config.update({'radio_image': value}), value
+        assert config.update({'radio_stations': {'x': {'url': 'http://x.example', 'image': value}}}), value
+
+
+def refuse_images(status):
+    """Discord that refuses messages with a picture."""
+    async def send(embed, **_):
+        if embed.thumbnail.url or embed.image.url:
+            raise discord.HTTPException(SimpleNamespace(status=status, reason='x'), 'refused')
+        return MagicMock(delete=AsyncMock(), edit=AsyncMock())
+    return send
+
+
+def test_station_logo_from_address_or_upload(bot):
+    async def scenario(cog):
+        p = cog.player(1)
+        p.text_channel_id = 5
+        Image.new('RGB', (4, 4)).save(os.path.join(vm.ASSETS_DIR, 'logo.png'))
+        for image, url, sends_file in (('https://example.com/a.png', 'https://example.com/a.png', False),
+                                       ('logo.png', 'attachment://image.png', True), ('gone.png', None, False), (None, None, False)):
+            p.current = vm.Track(title='radio', url='', is_stream=True, image=image)
+            bot.text.send.reset_mock()
+            await cog._announce(p)
+            sent = bot.text.send.call_args.kwargs
+            assert (sent['embed'].thumbnail.url, 'file' in sent) == (url, sends_file)
+
+        # A logo that Discord refuses must not cost the message with the buttons.
+        p.current.image = 'https://example.com/a.png'
+        bot.text.send = AsyncMock(side_effect=refuse_images(400))
+        await cog._announce(p)
+        assert p.now_message and bot.text.send.call_count == 2
+
+        bot.config.update({'radio_image': 'https://example.com/menu.png', 'radio_stations': {'x': {'url': 'http://x.example'}}})
+        interaction = make_interaction(bot.get_guild(1))
+        await vm.MusicBot.radio.callback(cog, interaction)
+        assert interaction.response.send_message.call_args.kwargs['embed'].image.url == 'https://example.com/menu.png'
+        interaction = make_interaction(bot.get_guild(1))
+        interaction.response.send_message = AsyncMock(side_effect=refuse_images(400))
+        await vm.MusicBot.radio.callback(cog, interaction)
+        assert interaction.response.send_message.call_count == 2
+    run_cog(bot, scenario)
 
 
 def test_images(panel):

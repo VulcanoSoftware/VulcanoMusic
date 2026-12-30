@@ -663,7 +663,7 @@ function renderStations() {
     const url = station.url || '';
     const emoji = station.emoji || '🎵';
     const image = station.image || '';
-    const imageUrl = image ? '/assets/' + encodeURIComponent(image) : '';
+    const imageUrl = imageSource(image);
     html += `
       <div class="station-card">
         <div class="station-card-header">
@@ -688,6 +688,9 @@ function escapeHtml(s) {
 }
 
 // === STATION MODAL ===
+const isWebAddress = image => /^https?:\/\//i.test(image || '');
+const imageSource = image => !image ? '' : isWebAddress(image) ? image : '/assets/' + encodeURIComponent(image);
+
 function openStationModal(stationId) {
   editingStationId = stationId || null;
   document.getElementById('stationModalTitle').textContent = stationId ? '✏️ Edit station: '+stationId : '➕ New radio station';
@@ -713,6 +716,7 @@ function openStationModal(stationId) {
     loadModalImages();
   }
 
+  document.getElementById('stationImageUrl').value = isWebAddress(selectedImageForStation) ? selectedImageForStation : '';
   document.getElementById('stationModal').classList.add('show');
 }
 
@@ -745,9 +749,32 @@ async function loadModalImages() {
 
 function selectModalImage(filename, el) {
   selectedImageForStation = filename;
+  document.getElementById('stationImageUrl').value = '';
   document.querySelectorAll('#modalImageSelect .modal-image-option').forEach(e => e.classList.remove('selected'));
   if (el) el.classList.add('selected');
   else document.querySelector('#modalImageSelect .modal-image-option:first-child')?.classList.add('selected');
+}
+
+// Typing an address replaces the chosen image.
+function setImageAddress(value) {
+  selectedImageForStation = value.trim();
+  document.querySelectorAll('#modalImageSelect .modal-image-option').forEach(e => e.classList.remove('selected'));
+  if (!selectedImageForStation) document.querySelector('#modalImageSelect .modal-image-option')?.classList.add('selected');
+}
+
+async function uploadLogo(file) {
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('files', file);
+  try {
+    const r = await fetch(API + '/images/upload', {method:'POST', headers:authHeaders(), body:formData});
+    if (!r.ok) { await reportError(r, 'Upload failed'); return; }
+    const [result] = (await r.json()).files;
+    if (!result?.success) { showToast('❌ ' + (result?.error || 'Upload failed'), 'error'); return; }
+    selectModalImage(result.filename);
+    await loadModalImages();
+    showToast('✅ Logo uploaded', 'success');
+  } catch(e) { showToast('Error: '+e.message,'error'); }
 }
 
 function autoGenerateId() {
@@ -955,6 +982,7 @@ const ACTIONS = {
   'save-station': () => saveStation(),
   'close-station': () => closeStationModal(),
   'no-image': () => selectModalImage(''),
+  'pick-logo': () => document.getElementById('logoInput').click(),
   'pick-files': () => document.getElementById('fileInput').click(),
   'copy-image': el => copyText(el.dataset.arg, '📋 File name copied: ' + el.dataset.arg),
   'image-snippet': el => copyText('image: ' + el.dataset.arg, '📝 Config snippet copied! Paste it into a radio station.'),
@@ -968,11 +996,13 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   if (e.target.dataset.change==='bool') onBoolChange(e.target);
   else if (e.target.dataset.change==='value') onChange(e.target);
+  else if (e.target.id==='logoInput') { uploadLogo(e.target.files[0]); e.target.value = ''; }
   else if (e.target.id==='fileInput') { uploadFiles(e.target.files); e.target.value = ''; }
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.input==='filter-roles') filterRolePicker(e.target);
   else if (e.target.id==='stationName') autoGenerateId();
+  else if (e.target.id==='stationImageUrl') setImageAddress(e.target.value);
 });
 document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
 

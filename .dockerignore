@@ -1,8 +1,7 @@
 *
 !main.py
-!index.html
-!style.css
-!script.js
+!webpanel/
 !config.yml
 !requirements.txt
+!VERSION
 !assets/

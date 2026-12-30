@@ -7,34 +7,26 @@
 cookies/*
 !cookies/.gitkeep
 
-# Python bytecode
+# Created by the bot
+data/
+/state.json
+assets/*
+!assets/.gitkeep
+
+# Python
 __pycache__/
 *.py[cod]
-*.egg-info/
-*.egg
-
-# Runtime directories
-data/
-logs/
-
-# Log files
-*.log
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Virtual environments
-venv/
 .venv/
-# Runtime generated files
-/state.json
+venv/
 .pytest_cache/
 .ruff_cache/
+
+# Logs, editors and operating systems
+logs/
+*.log
+.idea/
+.vscode/
+*.sw[op]
+*~
+.DS_Store
+Thumbs.db

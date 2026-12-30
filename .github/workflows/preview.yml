@@ -1,0 +1,115 @@
+# Every commit on a pull request gets its own Docker image and setup page, linked in one comment for testers.
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+env:
+  NUMBER: ${{ github.event.number }}
+  COMMIT: ${{ github.event.pull_request.head.sha }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  # Forks and Dependabot get a read-only token from GitHub, so they cannot publish.
+  image:
+    name: Preview image
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - name: Build and push
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --push --provenance=false \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$COMMIT" \
+            --tag "$image:preview-pr-$NUMBER" --tag "$image:preview-pr-$NUMBER-${COMMIT::7}" .
+
+  site:
+    name: Preview setup page
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      # GitHub only lets main publish the site, so start the Pages workflow there.
+      - id: start
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/pages.yml?ref=$MAIN" --silent 2>/dev/null; then
+            echo "The Pages workflow is not on $MAIN yet."
+            echo "started=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" -f ref="$MAIN"
+          echo "started=true" >> "$GITHUB_OUTPUT"
+
+  comment:
+    name: Comment for testers
+    needs: [image, site]
+    if: ${{ !cancelled() && needs.image.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+      pull-requests: write
+    env:
+      IMAGE_RESULT: ${{ needs.image.result }}
+      SITE_RESULT: ${{ needs.site.result }}
+      SITE_STARTED: ${{ needs.site.outputs.started }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - run: bash .github/scripts/preview-comment.sh ready
+
+  cleanup:
+    name: Remove previews
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      packages: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish the site without this preview
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" -f ref="$MAIN" || echo "::warning::Could not start the Pages workflow."
+      - name: Remove the preview images
+        run: |
+          owner=${GITHUB_REPOSITORY_OWNER} name=${GITHUB_REPOSITORY#*/}
+          kind=$(gh api "users/$owner" --jq 'if .type == "Organization" then "orgs" else "users" end')
+          versions="$kind/$owner/packages/container/${name,,}/versions"
+          # Only images that carry nothing but tags of this pull request.
+          gh api --paginate "$versions?per_page=100" --jq ".[]
+            | select(.metadata.container.tags | length > 0 and all(test(\"^preview-pr-$NUMBER(-|\$)\")))
+            | .id" > ids.txt || { echo "::warning::Could not list the images."; exit 0; }
+          while read -r id; do gh api -X DELETE "$versions/$id" || echo "::warning::Could not remove image $id."; done < ids.txt
+      - run: bash .github/scripts/preview-comment.sh removed

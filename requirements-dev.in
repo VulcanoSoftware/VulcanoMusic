@@ -1,0 +1,6 @@
+# Everything the bot needs, in the same versions, plus the test tools.
+-r requirements.in
+-c requirements.txt
+pytest
+httpx
+cryptography
